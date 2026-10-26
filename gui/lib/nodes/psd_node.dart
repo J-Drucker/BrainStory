@@ -243,6 +243,9 @@ class PSDNodeType extends NodeType {
       dataset.spectrum = null;
       return;
     }
+    if (params['useParentSegments'] != true) {
+      _validateEqualFftWindows(segmented);
+    }
 
     final fLow = (params['fLow'] as num?)?.toDouble() ?? 1.0;
     final fHigh = (params['fHigh'] as num?)?.toDouble() ?? 40.0;
@@ -272,6 +275,15 @@ class PSDNodeType extends NodeType {
       ),
       growable: false,
     );
+    if (channelSpectra.any(
+      (SpectrumResult result) =>
+          result.sourceSegmentIndices.length !=
+          spectrum.sourceSegmentIndices.length,
+    )) {
+      throw StateError(
+        'PSD could not create one spectrum per channel for every FFT window.',
+      );
+    }
     final List<String> channelLabels = List<String>.generate(
       channelCount,
       (int index) => index < segmented.channelLabels.length
@@ -306,6 +318,31 @@ class PSDNodeType extends NodeType {
       segmentCount: spectrum.segmentCount,
       source: source,
     );
+  }
+}
+
+void _validateEqualFftWindows(SegmentedTimeSeriesData segmented) {
+  final List<SignalSegmentData> segments = segmented.materializedSegments();
+  if (segments.isEmpty) return;
+  final int expectedChannels = segments.first.channelSamples.length;
+  final int expectedSamples = segments.first.sampleCount;
+  if (expectedChannels == 0 || expectedSamples == 0) {
+    throw StateError('PSD-created FFT windows contain no signal samples.');
+  }
+  for (int index = 0; index < segments.length; index++) {
+    final SignalSegmentData segment = segments[index];
+    final bool equalShape =
+        segment.channelSamples.length == expectedChannels &&
+        segment.channelSamples.every(
+          (List<double> channel) => channel.length == expectedSamples,
+        );
+    if (!equalShape) {
+      throw StateError(
+        'PSD-created FFT window ${index + 1} is not $expectedChannels '
+        'channel(s) by $expectedSamples samples. Re-run PSD from start to '
+        'rebuild its equal-window segmentation.',
+      );
+    }
   }
 }
 
@@ -504,7 +541,7 @@ SpectrumResult computeSegmentedSpectrum(
     segmentPowers.add(spectrum.power);
     includedSourceSegmentIndices.add(sourceSegmentIndices[spectrumIndex]);
     includedSpectra++;
-    sourceSegmentCount += math.max(1, spectrum.segmentCount);
+    sourceSegmentCount++;
   }
   if (includedSpectra == 0) {
     return const SpectrumResult(

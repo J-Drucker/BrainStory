@@ -21,6 +21,7 @@ import 'package:brainstory_gui/nodes/edit_channels_and_markers_node.dart';
 import 'package:brainstory_gui/nodes/export_edf_node.dart';
 import 'package:brainstory_gui/nodes/eye_blinks_node.dart';
 import 'package:brainstory_gui/nodes/fooof_node.dart';
+import 'package:brainstory_gui/nodes/gaussian_mixture_node.dart';
 import 'package:brainstory_gui/nodes/import_node.dart';
 import 'package:brainstory_gui/nodes/impedances_node.dart';
 import 'package:brainstory_gui/nodes/interactive_artifact_detection_node.dart';
@@ -4807,6 +4808,69 @@ time,Fz,Cz
       expect(logic.nodeGroups, isEmpty);
     },
   );
+
+  test('PSD-created equal FFT windows reach a downstream GMM', () async {
+    final CanvasLogic logic = CanvasLogic();
+    final Dataset dataset = Dataset('dataset-psd-child', label: 'Example');
+    dataset.timeSeries = TimeSeriesData(
+      samples: List<double>.generate(1200, (int index) {
+        final double frequency = index < 600 ? 8.0 : 18.0;
+        return math.sin(2 * math.pi * frequency * index / 100.0);
+      }),
+      sampleRate: 100,
+      channelLabels: const <String>['Cz'],
+    );
+    logic.datasets[dataset.id] = dataset;
+    logic.addNode(ImportNodeType());
+    logic.addNode(PSDNodeType());
+    logic.addNode(GaussianMixtureNodeType());
+    final NodeModel importNode = logic.nodes[0];
+    final NodeModel psdNode = logic.nodes[1];
+    final NodeModel gmmNode = logic.nodes[2];
+    importNode.datasetStates[dataset.id] = DatasetState.done;
+    psdNode.params.addAll(<String, dynamic>{
+      'windowLengthSec': 2.0,
+      'windowOverlapPercent': 0,
+    });
+    gmmNode.params.addAll(<String, dynamic>{
+      'observationSource': 'psd_segments',
+      'componentCount': 2,
+      'maxIterations': 20,
+    });
+    logic.connections.addAll(<Map<String, dynamic>>[
+      <String, dynamic>{
+        'fromNode': importNode.id,
+        'fromPort': 0,
+        'toNode': psdNode.id,
+        'toPort': 0,
+      },
+      <String, dynamic>{
+        'fromNode': psdNode.id,
+        'fromPort': 0,
+        'toNode': gmmNode.id,
+        'toPort': 1,
+      },
+    ]);
+
+    await logic.runFromStart(gmmNode.id, datasetIds: <String>{dataset.id});
+
+    final FrequencySpectrumData spectrum = dataset.spectrum!;
+    expect(spectrum.segmentPowers, hasLength(6));
+    expect(spectrum.segmentCount, 6);
+    expect(spectrum.channelSegmentPowers.single, hasLength(6));
+    expect(spectrum.segments, hasLength(6));
+    expect(
+      spectrum.segments
+          .map(
+            (FrequencySpectrumSegmentInfo segment) =>
+                ((segment.stopSeconds - segment.startSeconds) * 100).round(),
+          )
+          .toSet(),
+      <int>{200},
+    );
+    expect(gmmNode.datasetStates[dataset.id], DatasetState.done);
+    expect(dataset.gaussianMixture!.assignments, hasLength(6));
+  });
 
   test('viewer average actions create explicit downstream nodes', () {
     final CanvasLogic logic = CanvasLogic();
