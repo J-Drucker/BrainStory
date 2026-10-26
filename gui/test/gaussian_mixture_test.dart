@@ -377,6 +377,52 @@ void main() {
     ]);
   });
 
+  test('PSD observations retain labels without time-domain segments', () async {
+    final Dataset dataset = Dataset('psd-labeled', label: 'PSD labeled');
+    dataset.spectrum = const FrequencySpectrumData(
+      frequencies: <double>[8, 10],
+      power: <double>[1.5, 2.5],
+      segmentPowers: <List<double>>[
+        <double>[1, 2],
+        <double>[2, 3],
+      ],
+      channelSegmentPowers: <List<List<double>>>[
+        <List<double>>[
+          <double>[1, 2],
+          <double>[2, 3],
+        ],
+      ],
+      channelLabels: <String>['Cz'],
+      segments: <FrequencySpectrumSegmentInfo>[
+        FrequencySpectrumSegmentInfo(
+          label: 'hit',
+          kind: 'event',
+          startSeconds: 0.1,
+          stopSeconds: 0.6,
+        ),
+        FrequencySpectrumSegmentInfo(
+          label: 'miss',
+          kind: 'event',
+          startSeconds: 1.1,
+          stopSeconds: 1.6,
+        ),
+      ],
+      segmentCount: 2,
+      source: 'PSD',
+    );
+
+    await GaussianMixtureNodeType().run(dataset, <String, dynamic>{
+      ...GaussianMixtureNodeType().defaultParams,
+      'componentCount': 2,
+      'observationSource': 'psd_segments',
+      'maxIterations': 10,
+    });
+
+    expect(dataset.featureTable!.rows[0]['label'], 'hit');
+    expect(dataset.featureTable!.rows[1]['label'], 'miss');
+    expect(dataset.featureTable!.rows[1]['start_seconds'], '1.1');
+  });
+
   test('Gaussian mixture assessment variables survive snapshots', () {
     const GaussianMixtureData model = GaussianMixtureData(
       featureColumns: <String>['value_1'],

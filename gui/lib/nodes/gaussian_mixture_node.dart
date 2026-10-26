@@ -558,7 +558,7 @@ class GaussianMixtureNodeType extends NodeType {
         for (int bin = 0; bin < binCount; bin++)
           'psd_${spectrum.frequencies[bin].toStringAsFixed(3)}hz',
     ];
-    final List<SignalSegmentData> sourceSegments =
+    final List<SignalSegmentData> legacySourceSegments =
         dataset.segmentedTimeSeries?.materializedSegments() ??
         const <SignalSegmentData>[];
     return FeatureTableData(
@@ -570,14 +570,23 @@ class GaussianMixtureNodeType extends NodeType {
         ...valueColumns,
       ],
       rows: List<Map<String, String>>.generate(segmentCount, (int index) {
-        final SignalSegmentData? segment = index < sourceSegments.length
-            ? sourceSegments[index]
+        final FrequencySpectrumSegmentInfo? spectrumSegment =
+            index < spectrum.segments.length ? spectrum.segments[index] : null;
+        final SignalSegmentData? legacySegment =
+            index < legacySourceSegments.length
+            ? legacySourceSegments[index]
             : null;
         return <String, String>{
-          'label': segment?.label ?? '',
-          'kind': segment?.kind ?? '',
-          'start_seconds': segment?.startSeconds.toString() ?? '',
-          'stop_seconds': segment?.stopSeconds.toString() ?? '',
+          'label': spectrumSegment?.label ?? legacySegment?.label ?? '',
+          'kind': spectrumSegment?.kind ?? legacySegment?.kind ?? '',
+          'start_seconds':
+              (spectrumSegment?.startSeconds ?? legacySegment?.startSeconds)
+                  ?.toString() ??
+              '',
+          'stop_seconds':
+              (spectrumSegment?.stopSeconds ?? legacySegment?.stopSeconds)
+                  ?.toString() ??
+              '',
           for (int value = 0; value < valueColumns.length; value++)
             valueColumns[value]: observations[index][value].toString(),
         };

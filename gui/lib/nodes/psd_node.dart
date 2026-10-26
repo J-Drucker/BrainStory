@@ -36,7 +36,7 @@ class PSDNodeType extends NodeType {
 
   @override
   List<PortSpec> get outputs => const [
-    PortSpec(name: 'psd', type: PortType.signal),
+    PortSpec(name: 'psd segments', type: PortType.signal),
   ];
 
   @override
@@ -291,6 +291,18 @@ class PSDNodeType extends NodeType {
           .map((SpectrumResult result) => result.segmentPowers)
           .toList(growable: false),
       channelLabels: channelLabels,
+      segments: spectrum.sourceSegmentIndices
+          .where((int index) => index >= 0 && index < segmented.segments.length)
+          .map((int index) {
+            final SignalSegmentData segment = segmented.segments[index];
+            return FrequencySpectrumSegmentInfo(
+              label: segment.label,
+              kind: segment.kind,
+              startSeconds: segment.startSeconds,
+              stopSeconds: segment.stopSeconds,
+            );
+          })
+          .toList(growable: false),
       segmentCount: spectrum.segmentCount,
       source: source,
     );
@@ -329,12 +341,14 @@ class SpectrumResult {
     required this.power,
     this.segmentPowers = const <List<double>>[],
     required this.segmentCount,
+    this.sourceSegmentIndices = const <int>[],
   });
 
   final List<double> freqs;
   final List<double> power;
   final List<List<double>> segmentPowers;
   final int segmentCount;
+  final List<int> sourceSegmentIndices;
 }
 
 SpectrumResult computeSpectrum(
@@ -438,7 +452,13 @@ SpectrumResult computeSegmentedSpectrum(
   int channelIndex = 0,
 }) {
   final List<SpectrumResult> spectra = <SpectrumResult>[];
-  for (final SignalSegmentData segment in segmented.segments) {
+  final List<int> sourceSegmentIndices = <int>[];
+  for (
+    int segmentIndex = 0;
+    segmentIndex < segmented.segments.length;
+    segmentIndex++
+  ) {
+    final SignalSegmentData segment = segmented.segments[segmentIndex];
     final List<List<double>> channels = segmented.channelSamplesForSegment(
       segment,
     );
@@ -454,6 +474,7 @@ SpectrumResult computeSegmentedSpectrum(
     );
     if (spectrum.freqs.isNotEmpty && spectrum.power.isNotEmpty) {
       spectra.add(spectrum);
+      sourceSegmentIndices.add(segmentIndex);
     }
   }
   if (spectra.isEmpty) {
@@ -468,9 +489,11 @@ SpectrumResult computeSegmentedSpectrum(
   final int binCount = freqs.length;
   final List<double> power = List<double>.filled(binCount, 0.0);
   final List<List<double>> segmentPowers = <List<double>>[];
+  final List<int> includedSourceSegmentIndices = <int>[];
   int includedSpectra = 0;
   int sourceSegmentCount = 0;
-  for (final SpectrumResult spectrum in spectra) {
+  for (int spectrumIndex = 0; spectrumIndex < spectra.length; spectrumIndex++) {
+    final SpectrumResult spectrum = spectra[spectrumIndex];
     if (spectrum.freqs.length != binCount ||
         spectrum.power.length != binCount) {
       continue;
@@ -479,6 +502,7 @@ SpectrumResult computeSegmentedSpectrum(
       power[index] += spectrum.power[index];
     }
     segmentPowers.add(spectrum.power);
+    includedSourceSegmentIndices.add(sourceSegmentIndices[spectrumIndex]);
     includedSpectra++;
     sourceSegmentCount += math.max(1, spectrum.segmentCount);
   }
@@ -496,6 +520,7 @@ SpectrumResult computeSegmentedSpectrum(
       power: segmentPowers.first,
       segmentPowers: segmentPowers,
       segmentCount: sourceSegmentCount,
+      sourceSegmentIndices: includedSourceSegmentIndices,
     );
   }
   for (int index = 0; index < power.length; index++) {
@@ -506,6 +531,7 @@ SpectrumResult computeSegmentedSpectrum(
     power: power,
     segmentPowers: segmentPowers,
     segmentCount: sourceSegmentCount,
+    sourceSegmentIndices: includedSourceSegmentIndices,
   );
 }
 

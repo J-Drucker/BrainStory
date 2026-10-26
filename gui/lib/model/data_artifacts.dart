@@ -1078,6 +1078,36 @@ class SegmentedTimeSeriesData {
   }
 }
 
+class FrequencySpectrumSegmentInfo {
+  const FrequencySpectrumSegmentInfo({
+    this.label = '',
+    this.kind = '',
+    this.startSeconds = 0.0,
+    this.stopSeconds = 0.0,
+  });
+
+  final String label;
+  final String kind;
+  final double startSeconds;
+  final double stopSeconds;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'label': label,
+    'kind': kind,
+    'startSeconds': startSeconds,
+    'stopSeconds': stopSeconds,
+  };
+
+  static FrequencySpectrumSegmentInfo fromJson(Map<String, dynamic> json) {
+    return FrequencySpectrumSegmentInfo(
+      label: json['label']?.toString() ?? '',
+      kind: json['kind']?.toString() ?? '',
+      startSeconds: (json['startSeconds'] as num?)?.toDouble() ?? 0.0,
+      stopSeconds: (json['stopSeconds'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
 class FrequencySpectrumData {
   const FrequencySpectrumData({
     required this.frequencies,
@@ -1086,6 +1116,7 @@ class FrequencySpectrumData {
     this.channelPowers = const <List<double>>[],
     this.channelSegmentPowers = const <List<List<double>>>[],
     this.channelLabels = const <String>[],
+    this.segments = const <FrequencySpectrumSegmentInfo>[],
     this.segmentCount = 1,
     this.source = '',
   });
@@ -1096,6 +1127,7 @@ class FrequencySpectrumData {
   final List<List<double>> channelPowers;
   final List<List<List<double>>> channelSegmentPowers;
   final List<String> channelLabels;
+  final List<FrequencySpectrumSegmentInfo> segments;
   final int segmentCount;
   final String source;
 
@@ -1107,6 +1139,9 @@ class FrequencySpectrumData {
       'channelPowers': channelPowers,
       'channelSegmentPowers': channelSegmentPowers,
       'channelLabels': channelLabels,
+      'segments': segments
+          .map((FrequencySpectrumSegmentInfo segment) => segment.toJson())
+          .toList(growable: false),
       'segmentCount': segmentCount,
       'source': source,
     };
@@ -1153,6 +1188,10 @@ class FrequencySpectrumData {
                     .toList(growable: false),
               )
               .toList(growable: false),
+      segments: (json['segments'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map(FrequencySpectrumSegmentInfo.fromJson)
+          .toList(growable: false),
       channelLabels:
           (json['channelLabels'] as List<dynamic>? ?? const <dynamic>[])
               .map((dynamic value) => value.toString())

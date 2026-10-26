@@ -4641,6 +4641,14 @@ time,Fz,Cz
     expect(dataset.spectrum!.channelLabels, <String>['Fz', 'Cz']);
     expect(dataset.spectrum!.channelPowers, hasLength(2));
     expect(dataset.spectrum!.channelSegmentPowers, hasLength(2));
+    expect(dataset.spectrum!.segments, hasLength(1));
+    expect(dataset.spectrum!.segments.single.label, 'A');
+    expect(dataset.spectrum!.segments.single.startSeconds, 0.0);
+    expect(dataset.spectrum!.segments.single.stopSeconds, 1.0);
+    final FrequencySpectrumData restored = FrequencySpectrumData.fromJson(
+      dataset.spectrum!.toJson(),
+    );
+    expect(restored.segments.single.label, 'A');
     expect(
       dataset.spectrum!.channelPowers.first.reduce(math.max),
       greaterThan(dataset.spectrum!.channelPowers.last.reduce(math.max)),
