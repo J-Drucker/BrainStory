@@ -16,20 +16,20 @@ class RealignNodeType extends NodeType {
 
   @override
   Map<String, dynamic> get defaultParams => <String, dynamic>{
-        'upsampleRateHz': 100000.0,
-        'method': 'cubic_spline',
-        'maxShiftMs': 5.0,
-      };
+    'upsampleRateHz': 100000.0,
+    'method': 'cubic_spline',
+    'maxShiftMs': 5.0,
+  };
 
   @override
   List<PortSpec> get inputs => const <PortSpec>[
-        PortSpec(name: 'segments', type: PortType.metadata),
-      ];
+    PortSpec(name: 'segments', type: PortType.metadata),
+  ];
 
   @override
   List<PortSpec> get outputs => const <PortSpec>[
-        PortSpec(name: 'segments', type: PortType.metadata),
-      ];
+    PortSpec(name: 'segments', type: PortType.metadata),
+  ];
 
   @override
   Widget buildBody(
@@ -55,9 +55,11 @@ class RealignNodeType extends NodeType {
     final String segmentCountLabel = visibleSegmentSets.isEmpty
         ? 'unavailable until a Segmentation node has been run upstream'
         : visibleSegmentSets
-            .map((SegmentedTimeSeriesData data) => data.segmentCount.toString())
-            .toSet()
-            .join(', ');
+              .map(
+                (SegmentedTimeSeriesData data) => data.segmentCount.toString(),
+              )
+              .toSet()
+              .join(', ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,7 +126,8 @@ class RealignNodeType extends NodeType {
       dataset.segmentedTimeSeries = segmented.copyWith(
         segments: segmented.segments
             .map(
-              (SignalSegmentData segment) => segment.copyWith(appliedShiftMs: 0.0),
+              (SignalSegmentData segment) =>
+                  segment.copyWith(appliedShiftMs: 0.0),
             )
             .toList(growable: false),
       );
@@ -134,16 +137,15 @@ class RealignNodeType extends NodeType {
     final double targetSampleRate =
         (params['upsampleRateHz'] as num?)?.toDouble() ?? 100000.0;
     final String method = (params['method'] ?? 'cubic_spline').toString();
-    final double maxShiftMs =
-        (params['maxShiftMs'] as num?)?.toDouble() ?? 5.0;
+    final double maxShiftMs = (params['maxShiftMs'] as num?)?.toDouble() ?? 5.0;
     final int maxShiftSamples = math.max(
       0,
       ((maxShiftMs / 1000.0) * targetSampleRate).round(),
     );
 
     final List<SignalSegmentData> segments = segmented.segments;
-    final List<List<double>> referenceChannels =
-        segmented.channelSamplesForSegment(segments.first);
+    final List<List<double>> referenceChannels = segmented
+        .channelSamplesForSegment(segments.first);
     final List<List<double>> referenceUpsampled = referenceChannels
         .map(
           (List<double> channel) => resampleSignal(
@@ -154,12 +156,14 @@ class RealignNodeType extends NodeType {
           ),
         )
         .toList(growable: false);
-    final List<double> referenceTemplate = _alignmentTemplate(referenceUpsampled);
+    final List<double> referenceTemplate = _alignmentTemplate(
+      referenceUpsampled,
+    );
 
     final List<SignalSegmentData> alignedSegments = <SignalSegmentData>[];
     for (final SignalSegmentData segment in segments) {
-      final List<List<double>> segmentChannels =
-          segmented.channelSamplesForSegment(segment);
+      final List<List<double>> segmentChannels = segmented
+          .channelSamplesForSegment(segment);
       final List<List<double>> upsampledChannels = segmentChannels
           .map(
             (List<double> channel) => resampleSignal(
@@ -171,7 +175,9 @@ class RealignNodeType extends NodeType {
           )
           .toList(growable: false);
 
-      final List<double> segmentTemplate = _alignmentTemplate(upsampledChannels);
+      final List<double> segmentTemplate = _alignmentTemplate(
+        upsampledChannels,
+      );
       final int shiftSamples = _bestShiftSamples(
         reference: referenceTemplate,
         target: segmentTemplate,
@@ -187,6 +193,7 @@ class RealignNodeType extends NodeType {
                 sourceSampleRate: targetSampleRate,
                 targetSampleRate: segmented.sampleRate,
                 method: method,
+                antiAlias: false,
               ),
               segmented.sampleCountForSegment(segment),
             ),
@@ -202,9 +209,7 @@ class RealignNodeType extends NodeType {
       );
     }
 
-    dataset.segmentedTimeSeries = segmented.copyWith(
-      segments: alignedSegments,
-    );
+    dataset.segmentedTimeSeries = segmented.copyWith(segments: alignedSegments);
     dataset.ram['realign.params'] = <String, dynamic>{
       'upsampleRateHz': targetSampleRate,
       'method': method,
@@ -244,7 +249,11 @@ List<double> _alignmentTemplate(List<List<double>> channels) {
   final int sampleCount = channels.first.length;
   final List<double> template = List<double>.filled(sampleCount, 0.0);
   for (final List<double> channel in channels) {
-    for (int index = 0; index < sampleCount && index < channel.length; index++) {
+    for (
+      int index = 0;
+      index < sampleCount && index < channel.length;
+      index++
+    ) {
       template[index] += channel[index];
     }
   }
@@ -254,10 +263,8 @@ List<double> _alignmentTemplate(List<List<double>> channels) {
 
   final double mean =
       template.fold<double>(0.0, (double sum, double value) => sum + value) /
-          math.max(1, template.length);
-  return template
-      .map((double value) => value - mean)
-      .toList(growable: false);
+      math.max(1, template.length);
+  return template.map((double value) => value - mean).toList(growable: false);
 }
 
 int _bestShiftSamples({
@@ -311,8 +318,5 @@ List<double> _resizeToLength(List<double> input, int length) {
   if (input.length > length) {
     return input.sublist(0, length);
   }
-  return <double>[
-    ...input,
-    ...List<double>.filled(length - input.length, 0.0),
-  ];
+  return <double>[...input, ...List<double>.filled(length - input.length, 0.0)];
 }

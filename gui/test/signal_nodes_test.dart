@@ -4432,6 +4432,39 @@ time,Fz,Cz
     expect(output[25], closeTo(0.0, 0.25));
   });
 
+  test('resampleSignal suppresses frequencies above the target Nyquist', () {
+    const double sourceRate = 1000.0;
+    const double targetRate = 200.0;
+    final List<double> input = List<double>.generate(5000, (int index) {
+      final double time = index / sourceRate;
+      return math.sin(2 * math.pi * 40 * time) +
+          math.sin(2 * math.pi * 180 * time);
+    });
+
+    final List<double> output = resampleSignal(
+      input,
+      sourceSampleRate: sourceRate,
+      targetSampleRate: targetRate,
+      method: 'linear',
+    );
+
+    double amplitudeAt(double frequency) {
+      double real = 0;
+      double imaginary = 0;
+      for (int index = 0; index < output.length; index++) {
+        final double angle = 2 * math.pi * frequency * index / targetRate;
+        real += output[index] * math.cos(angle);
+        imaginary -= output[index] * math.sin(angle);
+      }
+      return 2 * math.sqrt(real * real + imaginary * imaginary) / output.length;
+    }
+
+    final double retainedAmplitude = amplitudeAt(40);
+    final double aliasedAmplitude = amplitudeAt(20);
+    expect(retainedAmplitude, greaterThan(0.9));
+    expect(aliasedAmplitude, lessThan(0.02));
+  });
+
   test(
     'suppressSpikes replaces isolated outliers with neighborhood median',
     () {

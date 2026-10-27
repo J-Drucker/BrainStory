@@ -197,6 +197,7 @@ List<double> resampleSignal(
   required double sourceSampleRate,
   required double targetSampleRate,
   required String method,
+  bool antiAlias = true,
 }) {
   if (input.isEmpty || sourceSampleRate <= 0 || targetSampleRate <= 0) {
     return List<double>.from(input);
@@ -212,6 +213,15 @@ List<double> resampleSignal(
     (durationSeconds * targetSampleRate).round(),
   );
 
+  if (antiAlias && targetSampleRate < sourceSampleRate) {
+    return _bandLimitedResample(
+      input,
+      sourceSampleRate: sourceSampleRate,
+      targetSampleRate: targetSampleRate,
+      outputLength: outputLength,
+    );
+  }
+
   return List<double>.generate(outputLength, (int index) {
     final double sourceIndex = index * sourceSampleRate / targetSampleRate;
     switch (method) {
@@ -224,6 +234,49 @@ List<double> resampleSignal(
         return _cubicSample(input, sourceIndex);
     }
   });
+}
+
+List<double> _bandLimitedResample(
+  List<double> input, {
+  required double sourceSampleRate,
+  required double targetSampleRate,
+  required int outputLength,
+}) {
+  final double ratio = targetSampleRate / sourceSampleRate;
+  // Keep the passband below the target Nyquist frequency so the finite
+  // window has room to attenuate frequencies that would otherwise alias.
+  final double cutoff = 0.45 * ratio;
+  final int halfWidth = math.max(8, (16 / ratio).ceil());
+
+  return List<double>.generate(outputLength, (int outputIndex) {
+    final double sourceIndex = outputIndex / ratio;
+    final int first = sourceIndex.floor() - halfWidth + 1;
+    final int last = sourceIndex.floor() + halfWidth;
+    double weightedSum = 0.0;
+    double weightSum = 0.0;
+
+    for (int inputIndex = first; inputIndex <= last; inputIndex++) {
+      final double offset = inputIndex - sourceIndex;
+      final double normalizedDistance = offset.abs() / halfWidth;
+      if (normalizedDistance >= 1.0) continue;
+      final double window =
+          0.42 +
+          0.5 * math.cos(math.pi * normalizedDistance) +
+          0.08 * math.cos(2 * math.pi * normalizedDistance);
+      final double argument = 2.0 * cutoff * offset;
+      final double sinc = argument.abs() < 1.0e-12
+          ? 1.0
+          : math.sin(math.pi * argument) / (math.pi * argument);
+      final double weight = 2.0 * cutoff * sinc * window;
+      final int boundedIndex = inputIndex.clamp(0, input.length - 1);
+      weightedSum += input[boundedIndex] * weight;
+      weightSum += weight;
+    }
+
+    return weightSum.abs() < 1.0e-12
+        ? _linearSample(input, sourceIndex)
+        : weightedSum / weightSum;
+  }, growable: false);
 }
 
 List<double> suppressSpikes(List<double> input) {

@@ -198,11 +198,11 @@ nodeAlgorithmReviews = <String, AlgorithmReview>{
   'Resample': AlgorithmReview(
     implementation: AlgorithmImplementation.dart,
     summary:
-        'Resamples each channel on a new regular time grid using nearest-neighbor, linear, or four-point cubic interpolation.',
+        'Resamples each channel on a new regular time grid, with anti-alias filtering whenever the sample rate is reduced.',
     procedure: <String>[
       'Compute output length as round(input length / source rate x target rate).',
-      'For output sample i, evaluate the source at i x source rate / target rate.',
-      'Interpolate by the selected method. Optional spike suppression replaces strong local outliers before interpolation.',
+      'When downsampling, evaluate a Blackman-windowed sinc kernel with a cutoff at 90% of the target Nyquist frequency. Filtering and interpolation occur in the same operation.',
+      'When upsampling, interpolate by the selected method. Optional spike suppression replaces strong local outliers before resampling.',
       'Copy marker times unchanged because markers are stored in time units rather than sample indexes.',
     ],
     parameters: <String>[
@@ -210,7 +210,7 @@ nodeAlgorithmReviews = <String, AlgorithmReview>{
       'Method: nearest, linear, or cubic spline (implemented as local four-point cubic interpolation).',
     ],
     assumptions: <String>[
-      'No anti-alias low-pass filter is currently applied before downsampling.',
+      'The downsampling transition band occupies the upper 10% below the target Nyquist frequency.',
       'Cubic interpolation is local and is not a global fitted spline.',
     ],
     sourceFiles: <String>['gui/lib/nodes/resample_node.dart'],
