@@ -255,7 +255,6 @@ class PSDNodeType extends NodeType {
       segmented,
       fLow: fLow,
       fHigh: fHigh,
-      averageWithinSegment: true,
       averageAcrossSegments: true,
     );
     source = segmented.source;
@@ -269,7 +268,6 @@ class PSDNodeType extends NodeType {
         segmented,
         fLow: fLow,
         fHigh: fHigh,
-        averageWithinSegment: true,
         averageAcrossSegments: true,
         channelIndex: channelIndex,
       ),
@@ -484,7 +482,6 @@ SpectrumResult computeSegmentedSpectrum(
   SegmentedTimeSeriesData segmented, {
   required double fLow,
   required double fHigh,
-  required bool averageWithinSegment,
   bool averageAcrossSegments = true,
   int channelIndex = 0,
 }) {
@@ -502,12 +499,11 @@ SpectrumResult computeSegmentedSpectrum(
     if (channelIndex >= channels.length || channels[channelIndex].isEmpty) {
       continue;
     }
-    final SpectrumResult spectrum = computeSpectrum(
+    final SpectrumResult spectrum = computeSegmentFft(
       channels[channelIndex],
       sampleRate: segmented.sampleRate,
       fLow: fLow,
       fHigh: fHigh,
-      averageSegments: averageWithinSegment,
     );
     if (spectrum.freqs.isNotEmpty && spectrum.power.isNotEmpty) {
       spectra.add(spectrum);
@@ -569,6 +565,35 @@ SpectrumResult computeSegmentedSpectrum(
     segmentPowers: segmentPowers,
     segmentCount: sourceSegmentCount,
     sourceSegmentIndices: includedSourceSegmentIndices,
+  );
+}
+
+SpectrumResult computeSegmentFft(
+  List<double> samples, {
+  required double sampleRate,
+  required double fLow,
+  required double fHigh,
+}) {
+  if (samples.isEmpty) {
+    return const SpectrumResult(
+      freqs: <double>[],
+      power: <double>[],
+      segmentPowers: <List<double>>[],
+      segmentCount: 0,
+    );
+  }
+
+  final SpectrumResult spectrum = _singleSidedSpectrum(
+    _hannWindow(_removeMean(samples)),
+    sampleRate: sampleRate,
+    fLow: fLow,
+    fHigh: fHigh,
+  );
+  return SpectrumResult(
+    freqs: spectrum.freqs,
+    power: spectrum.power,
+    segmentPowers: <List<double>>[spectrum.power],
+    segmentCount: 1,
   );
 }
 

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:brainstory_gui/model/data_artifacts.dart';
 import 'package:brainstory_gui/nodes/psd_node.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,5 +37,37 @@ void main() {
         closeTo(centeredSpectrum.power[index], 1.0e-8),
       );
     }
+  });
+
+  test('segmented PSD performs one FFT across each complete segment', () {
+    const double sampleRate = 256.0;
+    final SegmentedTimeSeriesData segmented = SegmentedTimeSeriesData(
+      segments: <SignalSegmentData>[
+        SignalSegmentData(
+          label: 'window',
+          startSeconds: 0,
+          stopSeconds: 2,
+          channelSamples: <List<double>>[
+            List<double>.generate(
+              512,
+              (int index) => math.sin(2 * math.pi * 12.0 * index / sampleRate),
+            ),
+          ],
+        ),
+      ],
+      sampleRate: sampleRate,
+      channelLabels: const <String>['Cz'],
+      source: 'test',
+    );
+
+    final SpectrumResult spectrum = computeSegmentedSpectrum(
+      segmented,
+      fLow: 1,
+      fHigh: 40,
+    );
+
+    expect(spectrum.segmentCount, 1);
+    expect(spectrum.segmentPowers, hasLength(1));
+    expect(spectrum.freqs[1] - spectrum.freqs[0], closeTo(0.5, 1.0e-12));
   });
 }
