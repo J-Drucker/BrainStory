@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:brainstory_gui/model/data_artifacts.dart';
+import 'package:brainstory_gui/model/dataset.dart';
 import 'package:brainstory_gui/nodes/psd_node.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,5 +70,77 @@ void main() {
     expect(spectrum.segmentCount, 1);
     expect(spectrum.segmentPowers, hasLength(1));
     expect(spectrum.freqs[1] - spectrum.freqs[0], closeTo(0.5, 1.0e-12));
+  });
+
+  test('PSD window modes prepare samples according to their labels', () {
+    const List<double> samples = <double>[1, 2, 3, 4];
+
+    expect(preparePsdSamples(samples, windowing: 'none'), samples);
+    expect(preparePsdSamples(samples, windowing: 'unweighted'), <double>[
+      -1.5,
+      -0.5,
+      0.5,
+      1.5,
+    ]);
+
+    final List<double> hamming = preparePsdSamples(
+      samples,
+      windowing: 'hamming',
+    );
+    expect(hamming, isNot(equals(samples)));
+    expect(hamming[0].abs(), lessThan(hamming[1].abs()));
+    const List<double> equalMagnitude = <double>[1, -1, 1, -1];
+    final List<double> normalizedHamming = preparePsdSamples(
+      equalMagnitude,
+      windowing: 'hamming',
+    );
+    final double windowedEnergy = normalizedHamming.fold<double>(
+      0,
+      (double sum, double value) => sum + value * value,
+    );
+    final List<double> centered = preparePsdSamples(
+      equalMagnitude,
+      windowing: 'unweighted',
+    );
+    final double centeredEnergy = centered.fold<double>(
+      0,
+      (double sum, double value) => sum + value * value,
+    );
+    expect(windowedEnergy, closeTo(centeredEnergy, 1.0e-12));
+  });
+
+  test('PSD node applies its selected window mode', () async {
+    final Dataset dataset = Dataset('window-test', label: 'Window test');
+    dataset.segmentedTimeSeries = SegmentedTimeSeriesData(
+      segments: <SignalSegmentData>[
+        SignalSegmentData(
+          label: 'window',
+          startSeconds: 0,
+          stopSeconds: 1,
+          channelSamples: <List<double>>[
+            List<double>.generate(128, (int index) => 10 + index / 128),
+          ],
+        ),
+      ],
+      sampleRate: 128,
+      channelLabels: const <String>['Cz'],
+      source: 'test',
+    );
+
+    await PSDNodeType().run(dataset, <String, dynamic>{
+      'fLow': 1.0,
+      'fHigh': 40.0,
+      'windowing': 'none',
+      'useParentSegments': true,
+    });
+    final List<double> none = List<double>.from(dataset.spectrum!.power);
+    await PSDNodeType().run(dataset, <String, dynamic>{
+      'fLow': 1.0,
+      'fHigh': 40.0,
+      'windowing': 'hamming',
+      'useParentSegments': true,
+    });
+
+    expect(dataset.spectrum!.power, isNot(equals(none)));
   });
 }

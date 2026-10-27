@@ -65,23 +65,23 @@ nodeAlgorithmReviews = <String, AlgorithmReview>{
   'PSD': AlgorithmReview(
     implementation: AlgorithmImplementation.rust,
     summary:
-        'Welch-style single-sided power estimate over explicit input segments, using mean removal, Hann windows, 50% overlap, and an FFT.',
+        'Computes one single-sided FFT power estimate for every explicit input segment and channel.',
     procedure: <String>[
-      'For each input segment and channel, choose the largest power-of-two window no larger than min(segment length, 256), with a minimum target of 32 samples.',
-      'Advance windows by half their length (50% overlap). Mean-center and Hann-window each window.',
-      'Compute the real FFT and retain bins in the requested frequency range.',
-      'Compute power as squared complex magnitude divided by window sample count.',
-      'Average windows within a segment, then optionally average across segments. Per-segment and per-channel values are retained.',
+      'For each complete input segment and channel, prepare the full segment according to the selected windowing mode.',
+      'None leaves samples untouched. Unweighted removes the segment mean and applies a rectangular window. Hamming removes the mean and applies an energy-normalized Hamming window.',
+      'Compute one real FFT over the complete prepared segment and retain bins in the requested frequency range.',
+      'Compute power as squared complex magnitude divided by segment sample count.',
+      'Average across segments for the summary while retaining every per-segment and per-channel spectrum.',
     ],
     parameters: <String>[
       'Low and high frequency: Hz, inclusive.',
-      'Output mode controls whether segment spectra are retained or averaged.',
+      'Windowing: none, mean-centered unweighted, or mean-centered Hamming.',
       'Parent-segment mode selects an upstream segmentation artifact; otherwise the node creates equal windows.',
     ],
     assumptions: <String>[
       'The current output is power per FFT bin, not a calibrated power spectral density per Hz.',
-      'Segments shorter than the chosen window are zero-padded to one window.',
-      'Frequency resolution is sample rate divided by FFT window length.',
+      'All segments contributing to one result have equal sample counts and therefore identical frequency bins.',
+      'Frequency resolution is sample rate divided by the complete segment length.',
     ],
     sourceFiles: <String>[
       'gui/lib/nodes/psd_node.dart',

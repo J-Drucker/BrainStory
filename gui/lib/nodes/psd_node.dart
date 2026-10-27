@@ -249,12 +249,14 @@ class PSDNodeType extends NodeType {
 
     final fLow = (params['fLow'] as num?)?.toDouble() ?? 1.0;
     final fHigh = (params['fHigh'] as num?)?.toDouble() ?? 40.0;
+    final String windowing = (params['windowing'] ?? 'hamming').toString();
     final SpectrumResult spectrum;
     final String source;
     spectrum = computeSegmentedSpectrum(
       segmented,
       fLow: fLow,
       fHigh: fHigh,
+      windowing: windowing,
       averageAcrossSegments: true,
     );
     source = segmented.source;
@@ -268,6 +270,7 @@ class PSDNodeType extends NodeType {
         segmented,
         fLow: fLow,
         fHigh: fHigh,
+        windowing: windowing,
         averageAcrossSegments: true,
         channelIndex: channelIndex,
       ),
@@ -482,6 +485,7 @@ SpectrumResult computeSegmentedSpectrum(
   SegmentedTimeSeriesData segmented, {
   required double fLow,
   required double fHigh,
+  String windowing = 'hamming',
   bool averageAcrossSegments = true,
   int channelIndex = 0,
 }) {
@@ -504,6 +508,7 @@ SpectrumResult computeSegmentedSpectrum(
       sampleRate: segmented.sampleRate,
       fLow: fLow,
       fHigh: fHigh,
+      windowing: windowing,
     );
     if (spectrum.freqs.isNotEmpty && spectrum.power.isNotEmpty) {
       spectra.add(spectrum);
@@ -573,6 +578,7 @@ SpectrumResult computeSegmentFft(
   required double sampleRate,
   required double fLow,
   required double fHigh,
+  String windowing = 'hamming',
 }) {
   if (samples.isEmpty) {
     return const SpectrumResult(
@@ -584,7 +590,7 @@ SpectrumResult computeSegmentFft(
   }
 
   final SpectrumResult spectrum = _singleSidedSpectrum(
-    _hannWindow(_removeMean(samples)),
+    preparePsdSamples(samples, windowing: windowing),
     sampleRate: sampleRate,
     fLow: fLow,
     fHigh: fHigh,
@@ -594,6 +600,47 @@ SpectrumResult computeSegmentFft(
     power: spectrum.power,
     segmentPowers: <List<double>>[spectrum.power],
     segmentCount: 1,
+  );
+}
+
+List<double> preparePsdSamples(
+  List<double> samples, {
+  required String windowing,
+}) {
+  switch (windowing) {
+    case 'none':
+      return List<double>.from(samples);
+    case 'unweighted':
+      return _removeMean(samples);
+    case 'hamming':
+    default:
+      return _applyEnergyNormalizedWindow(
+        _removeMean(samples),
+        (int index, int length) =>
+            0.54 - 0.46 * math.cos((2 * math.pi * index) / (length - 1)),
+      );
+  }
+}
+
+List<double> _applyEnergyNormalizedWindow(
+  List<double> samples,
+  double Function(int index, int length) weightFor,
+) {
+  if (samples.length <= 1) return List<double>.from(samples);
+  final List<double> weights = List<double>.generate(
+    samples.length,
+    (int index) => weightFor(index, samples.length),
+    growable: false,
+  );
+  final double energy = weights.fold<double>(
+    0.0,
+    (double sum, double weight) => sum + weight * weight,
+  );
+  final double scale = energy <= 0 ? 1.0 : math.sqrt(samples.length / energy);
+  return List<double>.generate(
+    samples.length,
+    (int index) => samples[index] * weights[index] * scale,
+    growable: false,
   );
 }
 
