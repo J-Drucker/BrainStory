@@ -4725,6 +4725,60 @@ time,Fz,Cz
     expect(dataset.timeSeries!.sampleRate, 8.0);
   });
 
+  test('Resample node preserves signal metadata', () async {
+    final Dataset dataset = Dataset('resample-metadata', label: 'Metadata');
+    const Map<String, ChannelCoordinate> coordinates =
+        <String, ChannelCoordinate>{
+          'Cz': ChannelCoordinate(label: 'Cz', x: 0, y: 0, z: 1),
+          'Pz': ChannelCoordinate(label: 'Pz', x: 0, y: -0.5, z: 0.8),
+        };
+    const List<Factor> factors = <Factor>[
+      Factor(
+        name: 'Condition',
+        levels: <FactorLevel>[
+          FactorLevel(name: 'Target', markerKeys: <String>{'event|target'}),
+        ],
+      ),
+    ];
+    final ImpedanceData impedance = ImpedanceData(
+      channelLabels: const <String>['Cz', 'Pz'],
+      measurementTimesMicros: const <int>[0],
+      ohmsByChannel: const <List<double?>>[
+        <double?>[5000],
+        <double?>[6000],
+      ],
+    );
+    dataset.timeSeries = TimeSeriesData(
+      channelSamples: const <List<double>>[
+        <double>[0, 1, 0, -1],
+        <double>[1, 0, -1, 0],
+      ],
+      sampleRate: 4,
+      channelLabels: const <String>['Cz', 'Pz'],
+      channelCoordinates: coordinates,
+      impedanceData: impedance,
+      markers: const <TimeMarker>[
+        TimeMarker(onsetMicros: 250000, label: 'target'),
+      ],
+      factors: factors,
+      source: 'metadata.edf',
+    );
+
+    await ResampleNodeType().run(dataset, <String, dynamic>{
+      'newSampleRate': 8.0,
+      'method': 'linear',
+      'omitSpikes': false,
+    });
+
+    final TimeSeriesData output = dataset.timeSeries!;
+    expect(output.channelCoordinates, coordinates);
+    expect(output.factors, factors);
+    expect(output.impedanceData, same(impedance));
+    expect(output.markers.single.onsetMicros, 250000);
+    expect(output.source, 'metadata.edf');
+    expect(output.sampleRate, 8.0);
+  });
+
   test('PSD node can compute from segmented time series', () async {
     final Dataset dataset = Dataset('psd-segments', label: 'Segments');
     final List<double> samples = List<double>.generate(512, (int i) {

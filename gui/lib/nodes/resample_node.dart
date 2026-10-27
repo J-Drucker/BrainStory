@@ -152,15 +152,12 @@ class ResampleNodeType extends NodeType {
       await context?.yieldIfNeeded();
     }
 
-    dataset.timeSeries = TimeSeriesData(
+    dataset.timeSeries = timeSeries.copyWith(
       channelSamples: outputChannels,
       sampleRate: targetSampleRate,
-      channelLabels: timeSeries.channelLabels,
-      impedanceData: timeSeries.impedanceData,
       markers: timeSeries.markers
           .map((TimeMarker marker) => marker.copyWith())
           .toList(growable: false),
-      source: timeSeries.source,
     );
   }
 }
