@@ -1,11 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../model/data_artifacts.dart';
 import '../model/dataset.dart';
-import '../platform/file_save.dart';
 import '../platform/file_save_resolve.dart';
 import 'node_type.dart';
 
@@ -22,9 +19,11 @@ class ExportNodeType extends NodeType {
   @override
   Map<String, dynamic> get defaultParams => {
     'selectedDatasetIds': <String>[],
-    'fileType': 'edf',
-    'outputDirectory': '',
-    'filenameSuffix': '_brainstory',
+    'selectedArtifacts': <String>['metadata'],
+    'formats': <String>['csv'],
+    'separateDatasets': true,
+    'separateArtifacts': true,
+    'shape': 'long',
   };
 
   @override
@@ -44,186 +43,167 @@ class ExportNodeType extends NodeType {
     required Map<String, Dataset> datasets,
     required void Function(void Function()) setState,
   }) {
-    if (params['_artifactExportRecord'] == true) {
-      final List<String> artifacts =
-          (params['artifacts'] as List<dynamic>? ?? const <dynamic>[])
-              .map((dynamic value) => value.toString())
-              .toList(growable: false);
-      final List<String> formats =
-          (params['formats'] as List<dynamic>? ?? const <dynamic>[])
-              .map((dynamic value) => value.toString().toUpperCase())
-              .toList(growable: false);
-      final List<String> locations =
-          (params['exportedLocations'] as List<dynamic>? ?? const <dynamic>[])
-              .map((dynamic value) => value.toString())
-              .toList(growable: false);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Text(
-            'Completed export',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Text('Artifacts: ${artifacts.join(', ')}'),
-          Text('Formats: ${formats.join(', ')}'),
-          Text('Layout: ${params['shape'] ?? 'long'}'),
-          const SizedBox(height: 8),
-          for (final String location in locations)
-            SelectableText(location, style: const TextStyle(fontSize: 12)),
-        ],
-      );
+    params.putIfAbsent('selectedArtifacts', () => <String>['metadata']);
+    params.putIfAbsent('formats', () => <String>['csv']);
+    params.putIfAbsent('separateDatasets', () => true);
+    params.putIfAbsent('separateArtifacts', () => true);
+    params.putIfAbsent('shape', () => 'long');
+    final Set<String> selectedArtifacts = selectedExportArtifacts(
+      params,
+    ).map((NodePersistenceArtifact artifact) => artifact.name).toSet();
+    final Set<String> formats =
+        (params['formats'] as List<dynamic>? ?? <dynamic>[])
+            .map((dynamic value) => value.toString())
+            .toSet();
+    final List<String> locations =
+        (params['exportedLocations'] as List<dynamic>? ?? const <dynamic>[])
+            .map((dynamic value) => value.toString())
+            .toList(growable: false);
+
+    void toggleArtifact(String name, bool selected) {
+      setState(() {
+        selected ? selectedArtifacts.add(name) : selectedArtifacts.remove(name);
+        params['selectedArtifacts'] = selectedArtifacts.toList()..sort();
+      });
     }
-    params.putIfAbsent('fileType', () => 'edf');
-    final _ExportCapabilities capabilities = _visibleExportCapabilities(
-      datasets: datasets,
-      selectedDatasetIds:
-          params['selectedDatasetIds'] as List<dynamic>? ?? const <dynamic>[],
-    );
-    final List<NodeDropdownOption<String>> fileTypeOptions =
-        <NodeDropdownOption<String>>[
-          NodeDropdownOption<String>(
-            value: 'edf',
-            label: capabilities.hasSignal ? 'EDF' : 'EDF (needs signal input)',
-            enabled: capabilities.hasSignal,
-          ),
-          NodeDropdownOption<String>(
-            value: 'csv',
-            label: capabilities.hasFeatureTable
-                ? 'CSV'
-                : 'CSV (needs table output)',
-            enabled: capabilities.hasFeatureTable,
-          ),
-          const NodeDropdownOption<String>(
-            value: 'json',
-            label: 'JSON (coming soon)',
-            enabled: false,
-          ),
-        ];
-    final String currentFileType = params['fileType']?.toString() ?? 'edf';
-    final bool currentEnabled = fileTypeOptions.any(
-      (NodeDropdownOption<String> option) =>
-          option.value == currentFileType && option.enabled,
-    );
-    if (!currentEnabled) {
-      final NodeDropdownOption<String>? fallback = fileTypeOptions
-          .cast<NodeDropdownOption<String>?>()
-          .firstWhere(
-            (NodeDropdownOption<String>? option) => option?.enabled == true,
-            orElse: () => null,
-          );
-      if (fallback != null) {
-        params['fileType'] = fallback.value;
-      }
+
+    void toggleFormat(String name, bool selected) {
+      setState(() {
+        selected ? formats.add(name) : formats.remove(name);
+        params['formats'] = formats.toList()..sort();
+      });
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        NodeParamDropdownField<String>(
-          params: params,
-          paramKey: 'fileType',
-          labelText: 'File type',
-          helperText:
-              'Formats are enabled when the currently available upstream artifact type supports them.',
-          options: fileTypeOptions,
+        const Text('Artifacts', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: NodePersistenceArtifact.values
+              .map(
+                (NodePersistenceArtifact artifact) => FilterChip(
+                  label: Text(exportArtifactLabel(artifact)),
+                  selected: selectedArtifacts.contains(artifact.name),
+                  onSelected: (bool selected) =>
+                      toggleArtifact(artifact.name, selected),
+                ),
+              )
+              .toList(growable: false),
         ),
-        const SizedBox(height: 8),
-        NodeParamTextField(
-          params: params,
-          paramKey: 'outputDirectory',
-          labelText: 'Output directory (optional)',
-          helperText: kIsWeb
-              ? 'Ignored on web. The EDF will download in the browser.'
-              : 'Leave blank to export next to the source file.',
-          parser: (String value, dynamic _) => value.trim(),
+        const Divider(height: 24),
+        const Text('Formats', style: TextStyle(fontWeight: FontWeight.w700)),
+        Wrap(
+          spacing: 18,
+          children: <Widget>[
+            FilterChip(
+              label: const Text('CSV'),
+              selected: formats.contains('csv'),
+              onSelected: (bool selected) => toggleFormat('csv', selected),
+            ),
+            FilterChip(
+              label: const Text('JSON'),
+              selected: formats.contains('json'),
+              onSelected: (bool selected) => toggleFormat('json', selected),
+            ),
+          ],
         ),
-        NodeParamTextField(
-          params: params,
-          paramKey: 'filenameSuffix',
-          labelText: 'Filename suffix',
-          helperText: 'Appended before .edf',
-          parser: (String value, dynamic _) => value.trim(),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Separate file for every dataset'),
+          value: params['separateDatasets'] != false,
+          onChanged: (bool value) =>
+              setState(() => params['separateDatasets'] = value),
         ),
-        const SizedBox(height: 8),
-        Text(switch ((params['fileType']?.toString() ?? 'edf')) {
-          'edf' =>
-            'Exports the incoming signal for each selected dataset as an EDF. Multi-channel signals are preserved.',
-          'csv' =>
-            'Exports the incoming table artifact for each selected dataset as a CSV file.',
-          _ => 'This export type is not implemented yet.',
-        }),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Separate file for every artifact'),
+          value: params['separateArtifacts'] != false,
+          onChanged: (bool value) =>
+              setState(() => params['separateArtifacts'] = value),
+        ),
+        const Text('Layout', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        SegmentedButton<String>(
+          segments: const <ButtonSegment<String>>[
+            ButtonSegment<String>(value: 'long', label: Text('Long')),
+            ButtonSegment<String>(value: 'wide', label: Text('Wide')),
+          ],
+          selected: <String>{params['shape']?.toString() ?? 'long'},
+          onSelectionChanged: (Set<String> value) =>
+              setState(() => params['shape'] = value.single),
+        ),
+        if (locations.isNotEmpty) ...<Widget>[
+          const Divider(height: 24),
+          const Text(
+            'Last export',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          for (final String location in locations)
+            SelectableText(location, style: const TextStyle(fontSize: 12)),
+        ],
       ],
     );
   }
 
   @override
-  Future<void> run(Dataset dataset, Map<String, dynamic> params) async {
-    if (params['_artifactExportRecord'] == true) return;
-    final String fileType = params['fileType']?.toString() ?? 'edf';
-    final TimeSeriesData? timeSeries = dataset.timeSeries;
-    final String suffix =
-        (params['filenameSuffix']?.toString().trim().isEmpty ?? true)
-        ? '_brainstory'
-        : params['filenameSuffix'].toString().trim();
-    final String outputDirectory =
-        params['outputDirectory']?.toString().trim() ?? '';
-    late final SavedFileResult result;
-
-    switch (fileType) {
-      case 'edf':
-        if (timeSeries == null || timeSeries.primaryChannel.isEmpty) {
-          return;
-        }
-        final List<int> bytes = buildEdfBytes(
-          channelSamples: timeSeries.channels,
-          sampleRate: timeSeries.sampleRate,
-          labels: timeSeries.channelLabels.isEmpty
-              ? List<String>.generate(
-                  timeSeries.channels.length,
-                  (int index) =>
-                      '${dataset.label.isEmpty ? 'Signal' : dataset.label} ${index + 1}',
-                  growable: false,
-                )
-              : timeSeries.channelLabels,
-        );
-        result = await saveEdfBytes(
-          bytes: Uint8List.fromList(bytes),
-          suggestedBaseName: dataset.label,
-          filenameSuffix: suffix,
-          datasetPath: dataset.path,
-          outputDirectory: outputDirectory,
-        );
-        dataset.ram['export.lastEdfPath'] = result.locationLabel;
-        break;
-      case 'csv':
-        final FeatureTableData? featureTable = dataset.featureTable;
-        if (featureTable == null) {
-          return;
-        }
-        result = await saveTextFile(
-          text: featureTable.toCsv(),
-          suggestedBaseName: dataset.label.isEmpty
-              ? 'brainstory_table'
-              : dataset.label,
-          filenameSuffix: suffix,
-          fileExtension: 'csv',
-          datasetPath: dataset.path,
-          outputDirectory: outputDirectory,
-        );
-        dataset.ram['export.lastCsvPath'] = result.locationLabel;
-        break;
-      default:
-        throw UnsupportedError(
-          'Export type "$fileType" is not implemented yet.',
-        );
-    }
-
-    dataset.ram['export.persistedToDisk'] = result.persistedToDisk;
-  }
+  Future<void> run(Dataset dataset, Map<String, dynamic> params) async {}
 }
+
+Set<NodePersistenceArtifact> selectedExportArtifacts(
+  Map<String, dynamic> params,
+) {
+  final Set<String> names =
+      (params['selectedArtifacts'] as List<dynamic>? ?? const <dynamic>[])
+          .map((dynamic value) => value.toString())
+          .toSet();
+  return NodePersistenceArtifact.values
+      .where(
+        (NodePersistenceArtifact artifact) => names.contains(artifact.name),
+      )
+      .toSet();
+}
+
+NodeArtifactExportOptions exportOptionsFromParams(Map<String, dynamic> params) {
+  final Set<String> formatNames =
+      (params['formats'] as List<dynamic>? ?? const <dynamic>['csv'])
+          .map((dynamic value) => value.toString())
+          .toSet();
+  final Set<NodeArtifactExportFormat> formats = NodeArtifactExportFormat.values
+      .where(
+        (NodeArtifactExportFormat format) => formatNames.contains(format.name),
+      )
+      .toSet();
+  return NodeArtifactExportOptions(
+    formats: formats,
+    separateDatasets: params['separateDatasets'] != false,
+    separateArtifacts: params['separateArtifacts'] != false,
+    shape: params['shape'] == 'wide'
+        ? NodeArtifactExportShape.wide
+        : NodeArtifactExportShape.long,
+  );
+}
+
+String exportArtifactLabel(NodePersistenceArtifact artifact) =>
+    switch (artifact) {
+      NodePersistenceArtifact.timeSeries => 'Time series',
+      NodePersistenceArtifact.channelNames => 'Channel names',
+      NodePersistenceArtifact.channelCoordinates => 'Channel coordinates',
+      NodePersistenceArtifact.impedance => 'Impedance',
+      NodePersistenceArtifact.markers => 'Markers',
+      NodePersistenceArtifact.segmentedTimeSeries => 'Segments',
+      NodePersistenceArtifact.spectrum => 'Spectrum',
+      NodePersistenceArtifact.fooofResult => 'FOOOF result',
+      NodePersistenceArtifact.featureTable => 'Feature table',
+      NodePersistenceArtifact.gaussianMixture => 'Gaussian mixture',
+      NodePersistenceArtifact.bridgeDetection => 'Bridge detection',
+      NodePersistenceArtifact.timeFrequency => 'Time-frequency',
+      NodePersistenceArtifact.matrixTransformation => 'Transformation matrix',
+      NodePersistenceArtifact.metadata => 'Dataset metadata',
+    };
 
 String resolveEdfExportFile({
   required Dataset dataset,
@@ -254,41 +234,6 @@ String resolveTextExportFile({
         ? 'brainstory_export'
         : dataset.label,
     fileExtension: fileExtension,
-  );
-}
-
-class _ExportCapabilities {
-  const _ExportCapabilities({
-    required this.hasSignal,
-    required this.hasFeatureTable,
-  });
-
-  final bool hasSignal;
-  final bool hasFeatureTable;
-}
-
-_ExportCapabilities _visibleExportCapabilities({
-  required Map<String, Dataset> datasets,
-  required List<dynamic> selectedDatasetIds,
-}) {
-  final Iterable<Dataset> visibleDatasets = datasets.values.where((
-    Dataset dataset,
-  ) {
-    return selectedDatasetIds.isEmpty ||
-        selectedDatasetIds.contains(dataset.id);
-  });
-  bool hasSignal = false;
-  bool hasFeatureTable = false;
-  for (final Dataset dataset in visibleDatasets) {
-    hasSignal =
-        hasSignal ||
-        (dataset.timeSeries != null &&
-            dataset.timeSeries!.primaryChannel.isNotEmpty);
-    hasFeatureTable = hasFeatureTable || dataset.featureTable != null;
-  }
-  return _ExportCapabilities(
-    hasSignal: hasSignal,
-    hasFeatureTable: hasFeatureTable,
   );
 }
 

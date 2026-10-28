@@ -511,11 +511,9 @@ class _NodePersistenceTabState extends State<_NodePersistenceTab> {
                   .toList(growable: false),
             ),
             const Spacer(),
-            if (!_exportMode)
+            if (!_exportMode && widget.datasetActions?.exportArtifacts != null)
               OutlinedButton.icon(
-                onPressed: widget.datasetActions?.exportArtifacts == null
-                    ? null
-                    : () => setState(() => _exportMode = true),
+                onPressed: () => setState(() => _exportMode = true),
                 icon: const Icon(Icons.download),
                 label: const Text('Export'),
               )

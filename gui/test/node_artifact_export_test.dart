@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:brainstory_gui/model/data_artifacts.dart';
 import 'package:brainstory_gui/model/dataset.dart';
+import 'package:brainstory_gui/nodes/export_edf_node.dart';
 import 'package:brainstory_gui/nodes/node_type.dart';
 import 'package:brainstory_gui/platform/node_artifact_export.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,5 +86,42 @@ void main() {
     final List<dynamic> blocks = jsonDecode(text) as List<dynamic>;
     expect(blocks, hasLength(3));
     expect(blocks[1], isEmpty);
+  });
+
+  test('Export node defaults to metadata as long CSV', () {
+    final Map<String, dynamic> params = ExportNodeType().defaultParams;
+
+    expect(selectedExportArtifacts(params), <NodePersistenceArtifact>{
+      NodePersistenceArtifact.metadata,
+    });
+    final NodeArtifactExportOptions options = exportOptionsFromParams(params);
+    expect(options.formats, <NodeArtifactExportFormat>{
+      NodeArtifactExportFormat.csv,
+    });
+    expect(options.separateDatasets, isTrue);
+    expect(options.separateArtifacts, isTrue);
+    expect(options.shape, NodeArtifactExportShape.long);
+  });
+
+  test('Export node parses multiple artifacts and JSON wide layout', () {
+    final Map<String, dynamic> params = <String, dynamic>{
+      'selectedArtifacts': <String>['timeSeries', 'markers', 'unknown'],
+      'formats': <String>['json', 'unknown'],
+      'separateDatasets': false,
+      'separateArtifacts': false,
+      'shape': 'wide',
+    };
+
+    expect(selectedExportArtifacts(params), <NodePersistenceArtifact>{
+      NodePersistenceArtifact.timeSeries,
+      NodePersistenceArtifact.markers,
+    });
+    final NodeArtifactExportOptions options = exportOptionsFromParams(params);
+    expect(options.formats, <NodeArtifactExportFormat>{
+      NodeArtifactExportFormat.json,
+    });
+    expect(options.separateDatasets, isFalse);
+    expect(options.separateArtifacts, isFalse);
+    expect(options.shape, NodeArtifactExportShape.wide);
   });
 }

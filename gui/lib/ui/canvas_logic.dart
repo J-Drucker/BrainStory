@@ -47,7 +47,6 @@ import '../platform/project_json_decoder.dart';
 import '../platform/recent_project_path.dart';
 import 'connection_painter.dart';
 import 'node_card.dart';
-import 'node_export_dialog.dart';
 
 enum _OutputHandleKind {
   timeSeries,
@@ -4396,7 +4395,7 @@ class CanvasLogic {
       editorParams['_icaMarkerLabels'] = options.markers;
     }
     final Map<String, Dataset> editorDatasets =
-        node.type is SegmentationNodeType
+        node.type is SegmentationNodeType || node.type is ExportNodeType
         ? await inputDatasetViewsForNode(node.id)
         : _datasetsById();
     if (!context.mounted) {
@@ -5875,6 +5874,9 @@ class CanvasLogic {
         if (!_datasetsForNode(node).contains(dataset.id)) {
           continue;
         }
+        if (node.type is ExportNodeType) {
+          continue;
+        }
 
         // Pipeline-only saves can retain a completed Import status without
         // its artifact cache. Reload the source before executing downstream
@@ -5950,6 +5952,109 @@ class CanvasLogic {
       }
       if (dataset.id != hotDatasetId) {
         _releasePreferDiskActiveOutputsForDataset(orderedNodes, dataset);
+      }
+    }
+    await _runExportNodes(orderedNodes, targetDatasets);
+  }
+
+  Future<void> _runExportNodes(
+    List<NodeModel> orderedNodes,
+    List<Dataset> targetDatasets,
+  ) async {
+    final Set<String> targetDatasetIds = targetDatasets
+        .map((Dataset dataset) => dataset.id)
+        .toSet();
+    for (final NodeModel node in orderedNodes.where(
+      (NodeModel node) => node.type is ExportNodeType,
+    )) {
+      _throwIfRunCanceled();
+      final Set<String> availableDatasetIds = _datasetsForNode(
+        node,
+      ).intersection(targetDatasetIds);
+      final Set<String> selectedDatasetIds = _selectedDatasetIdsForNode(
+        node,
+        availableDatasetIds,
+      );
+      if (selectedDatasetIds.isEmpty) {
+        _runWaitingNodeIds.remove(node.id);
+        continue;
+      }
+      final bool alreadyDone = selectedDatasetIds.every(
+        (String datasetId) =>
+            node.datasetStates[datasetId] == DatasetState.done,
+      );
+      if (alreadyDone) {
+        _lastSkippedNodeCount += 1;
+        _runWaitingNodeIds.remove(node.id);
+        await setRunDetail('Skipping ${node.title} (already done)...');
+        continue;
+      }
+
+      _runWaitingNodeIds.remove(node.id);
+      _runActiveNodeId = node.id;
+      for (final String datasetId in selectedDatasetIds) {
+        node.datasetStates[datasetId] = DatasetState.ready;
+      }
+      try {
+        final Set<NodePersistenceArtifact> artifacts = selectedExportArtifacts(
+          node.params,
+        );
+        final NodeArtifactExportOptions options = exportOptionsFromParams(
+          node.params,
+        );
+        if (artifacts.isEmpty) {
+          throw StateError('Select at least one artifact to export.');
+        }
+        if (options.formats.isEmpty) {
+          throw StateError('Select at least one export format.');
+        }
+
+        await setRunDetail(
+          'Preparing ${selectedDatasetIds.length} dataset(s) for export...',
+          phase: RunActivityPhase.running,
+        );
+        final Map<String, Dataset> viewsById = await inputDatasetViewsForNode(
+          node.id,
+        );
+        final List<Dataset> views = <Dataset>[
+          for (final String datasetId in selectedDatasetIds)
+            if (viewsById[datasetId] case final Dataset view) view,
+        ];
+        if (views.length != selectedDatasetIds.length) {
+          throw StateError('One or more selected datasets are unavailable.');
+        }
+        final Set<NodeArtifactExportSelection> selections = {
+          for (final String datasetId in selectedDatasetIds)
+            for (final NodePersistenceArtifact artifact in artifacts)
+              NodeArtifactExportSelection(
+                datasetId: datasetId,
+                artifact: artifact,
+              ),
+        };
+        final NodeArtifactExportResult result = await exportNodeArtifacts(
+          nodeTitle: node.title,
+          datasets: views,
+          selections: selections,
+          options: options,
+        );
+        if (result.locations.isEmpty) {
+          throw StateError('No export files were created.');
+        }
+        node.params['exportedLocations'] = result.locations;
+        node.params['completedAt'] = DateTime.now().toIso8601String();
+        for (final String datasetId in selectedDatasetIds) {
+          node.datasetStates[datasetId] = DatasetState.done;
+          _rememberLastRunParams(node, datasetId);
+        }
+      } catch (_) {
+        for (final String datasetId in selectedDatasetIds) {
+          node.datasetStates[datasetId] = DatasetState.ready;
+        }
+        rethrow;
+      } finally {
+        if (_runActiveNodeId == node.id) {
+          _runActiveNodeId = null;
+        }
       }
     }
   }
@@ -7671,125 +7776,7 @@ class CanvasLogic {
             datasetIds: datasetIds,
             update: update,
           ),
-      exportArtifacts:
-          (BuildContext context, Set<NodeArtifactExportSelection> selections) =>
-              _exportNodeArtifacts(
-                context: context,
-                node: node,
-                selections: selections,
-                update: update,
-              ),
     );
-  }
-
-  Future<void> _exportNodeArtifacts({
-    required BuildContext context,
-    required NodeModel node,
-    required Set<NodeArtifactExportSelection> selections,
-    required VoidCallback update,
-  }) async {
-    final NodeArtifactExportOptions? options =
-        await showNodeArtifactExportOptionsDialog(context);
-    if (options == null || !context.mounted) return;
-
-    try {
-      final Map<String, Dataset> sourceDatasets = _datasetsById();
-      final Set<String> selectedDatasetIds = selections
-          .map((NodeArtifactExportSelection item) => item.datasetId)
-          .toSet();
-      final List<Dataset> views = <Dataset>[];
-      for (final String datasetId in selectedDatasetIds) {
-        final Dataset? source = sourceDatasets[datasetId];
-        if (source == null) continue;
-        final Dataset view = await materializedDatasetViewForNode(
-          node.id,
-          source,
-        );
-        view.path = source.path;
-        views.add(view);
-      }
-      if (views.isEmpty) {
-        throw StateError('No selected datasets are available to export.');
-      }
-
-      final NodeArtifactExportResult result = await exportNodeArtifacts(
-        nodeTitle: node.title,
-        datasets: views,
-        selections: selections,
-        options: options,
-      );
-      if (result.locations.isEmpty) {
-        throw StateError('No export files were created.');
-      }
-
-      _recordUndo('export ${node.title}');
-      final ExportNodeType exportType = ExportNodeType();
-      final NodeModel exportNode = _buildNode(
-        type: exportType,
-        position: _nearestAvailablePosition(
-          Offset(node.position.dx + _cardWidth + _spawnGap, node.position.dy),
-        ),
-        params: <String, dynamic>{
-          ...exportType.defaultParams,
-          '_artifactExportRecord': true,
-          'sourceNodeId': node.id,
-          'selectedDatasetIds': selectedDatasetIds.toList(growable: false),
-          'artifacts': selections
-              .map((NodeArtifactExportSelection item) => item.artifact.name)
-              .toSet()
-              .toList(growable: false),
-          'formats': options.formats
-              .map((NodeArtifactExportFormat format) => format.name)
-              .toList(growable: false),
-          'separateDatasets': options.separateDatasets,
-          'separateArtifacts': options.separateArtifacts,
-          'shape': options.shape.name,
-          'exportedLocations': result.locations,
-          'completedAt': DateTime.now().toIso8601String(),
-        },
-      );
-      nodes.add(exportNode);
-      final _PortConnection? portConnection = _firstMatchingPortConnection(
-        node,
-        exportNode,
-      );
-      if (portConnection != null) {
-        connections.add(<String, dynamic>{
-          'fromNode': node.id,
-          'fromPort': portConnection.fromPortIndex,
-          'toNode': exportNode.id,
-          'toPort': portConnection.toPortIndex,
-        });
-      }
-      for (final Dataset dataset in datasets.values) {
-        exportNode.datasetStates[dataset.id] =
-            selectedDatasetIds.contains(dataset.id)
-            ? DatasetState.done
-            : DatasetState.notReady;
-      }
-      selectedNodeId = exportNode.id;
-      selectedNodeIds
-        ..clear()
-        ..add(exportNode.id);
-      selectedConnectionIndex = null;
-      keyboardFocusedNodeId = exportNode.id;
-      update();
-      if (context.mounted) {
-        final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              'Exported ${result.locations.length} file(s) and created an Export node.',
-            ),
-          ),
-        );
-      }
-    } catch (error) {
-      if (context.mounted) {
-        _showStatusSnackBar(context, 'Export failed: $error');
-      }
-    }
   }
 
   Future<void> _materializeNodeOutput(
