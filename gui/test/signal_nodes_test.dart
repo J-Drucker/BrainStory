@@ -4710,6 +4710,14 @@ time,Fz,Cz
     expect(dataset.spectrum!.channelLabels, <String>['Fz', 'Cz']);
     expect(dataset.spectrum!.channelPowers, hasLength(2));
     expect(dataset.spectrum!.channelSegmentPowers, hasLength(2));
+    expect(
+      dataset.spectrum!.power,
+      same(dataset.spectrum!.channelPowers.first),
+    );
+    expect(
+      dataset.spectrum!.segmentPowers,
+      same(dataset.spectrum!.channelSegmentPowers.first),
+    );
     expect(dataset.spectrum!.segments, hasLength(1));
     expect(dataset.spectrum!.segments.single.label, 'A');
     expect(dataset.spectrum!.segments.single.startSeconds, 0.0);

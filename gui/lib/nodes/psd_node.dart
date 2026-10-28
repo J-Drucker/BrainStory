@@ -255,20 +255,13 @@ class PSDNodeType extends NodeType {
     final fLow = (params['fLow'] as num?)?.toDouble() ?? 1.0;
     final fHigh = (params['fHigh'] as num?)?.toDouble() ?? 40.0;
     final String windowing = (params['windowing'] ?? 'hamming').toString();
-    final SpectrumResult spectrum;
-    final String source;
-    spectrum = computeSegmentedSpectrum(
-      segmented,
-      fLow: fLow,
-      fHigh: fHigh,
-      windowing: windowing,
-      averageAcrossSegments: true,
-    );
-    source = segmented.source;
-
     final int channelCount = segmented.segments
         .map(segmented.channelCountForSegment)
         .fold<int>(0, math.max);
+    if (channelCount == 0) {
+      dataset.spectrum = null;
+      return;
+    }
     final List<SpectrumResult> channelSpectra = List<SpectrumResult>.generate(
       channelCount,
       (int channelIndex) => computeSegmentedSpectrum(
@@ -281,6 +274,7 @@ class PSDNodeType extends NodeType {
       ),
       growable: false,
     );
+    final SpectrumResult spectrum = channelSpectra.first;
     if (channelSpectra.any(
       (SpectrumResult result) =>
           result.sourceSegmentIndices.length !=
@@ -322,7 +316,7 @@ class PSDNodeType extends NodeType {
           })
           .toList(growable: false),
       segmentCount: spectrum.segmentCount,
-      source: source,
+      source: segmented.source,
     );
   }
 }
