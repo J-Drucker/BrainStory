@@ -2467,6 +2467,41 @@ void main() {
     expect(target.timeSeries!.sampleRate, 1000);
   });
 
+  test(
+    'RAM snapshots share stored artifacts but isolate restored branches',
+    () {
+      final Dataset source = Dataset('source', label: 'Source');
+      source.timeSeries = TimeSeriesData(
+        channelSamples: <List<double>>[
+          <double>[1, 2, 3],
+        ],
+        sampleRate: 100,
+        channelLabels: const <String>['Cz'],
+      );
+      source.spectrum = FrequencySpectrumData(
+        frequencies: <double>[1, 2],
+        power: <double>[3, 4],
+        segmentCount: 1,
+        source: 'test',
+      );
+
+      final DatasetArtifactSnapshot snapshot =
+          DatasetArtifactSnapshot.fromDataset(source, copyArtifacts: false);
+      expect(snapshot.timeSeries, same(source.timeSeries));
+      expect(snapshot.spectrum, same(source.spectrum));
+
+      final Dataset branch = Dataset('source', label: 'Branch');
+      snapshot.applyToDataset(branch);
+      expect(branch.timeSeries, isNot(same(snapshot.timeSeries)));
+      expect(branch.spectrum, isNot(same(snapshot.spectrum)));
+
+      branch.timeSeries!.channelSamples.first[0] = 99;
+      branch.spectrum!.power[0] = 88;
+      expect(snapshot.timeSeries!.channelSamples.first[0], 1);
+      expect(snapshot.spectrum!.power[0], 3);
+    },
+  );
+
   test('BST artifact policy controls embedded snapshot round trips', () async {
     final CanvasLogic logic = CanvasLogic();
     final Dataset dataset = Dataset('dataset-1', label: 'Example')

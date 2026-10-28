@@ -7595,6 +7595,7 @@ class CanvasLogic {
         DatasetArtifactSnapshot.fromDataset(
           dataset,
           includedKinds: snapshotKinds,
+          copyArtifacts: false,
         );
     if (snapshot.isEmpty) {
       _nodeRamSnapshots[node.id]?.remove(dataset.id);
@@ -7814,10 +7815,9 @@ class CanvasLogic {
         DatasetArtifactSnapshot.fromDataset(
           dataset,
           includedKinds: snapshotKinds,
-          // ICA has just created a fresh, conventionally immutable activation
-          // object. The RAM snapshot can take that object directly; restores
-          // still make a defensive copy before downstream nodes run.
-          copyTimeSeries: node.type is! ICANodeType,
+          // RAM snapshots retain artifact references. Restoring a snapshot
+          // still makes defensive copies before a downstream node runs.
+          copyArtifacts: false,
         );
     if (snapshot.isEmpty) {
       _nodeRamSnapshots[node.id]?.remove(dataset.id);

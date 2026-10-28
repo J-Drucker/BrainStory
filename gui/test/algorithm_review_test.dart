@@ -44,7 +44,7 @@ void main() {
     );
     expect(
       nodeAlgorithmReviews['Resample']!.assumptions.join(' '),
-      contains('No anti-alias low-pass filter'),
+      contains('transition band'),
     );
     expect(
       nodeAlgorithmReviews['Segmentation']!.procedure.join(' '),

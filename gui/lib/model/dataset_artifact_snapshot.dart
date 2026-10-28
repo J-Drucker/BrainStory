@@ -54,6 +54,7 @@ class DatasetArtifactSnapshot {
     Dataset dataset, {
     Set<BrainStoryArtifactKind>? includedKinds,
     bool copyTimeSeries = true,
+    bool copyArtifacts = true,
   }) {
     final Set<BrainStoryArtifactKind>? kinds = includedKinds == null
         ? null
@@ -65,7 +66,7 @@ class DatasetArtifactSnapshot {
                   !kinds.contains(BrainStoryArtifactKind.timeSeries)) ||
               dataset.timeSeries == null
           ? null
-          : copyTimeSeries
+          : copyArtifacts && copyTimeSeries
           ? TimeSeriesData.fromJson(dataset.timeSeries!.toJson())
           : dataset.timeSeries,
       segmentedTimeSeries:
@@ -75,44 +76,58 @@ class DatasetArtifactSnapshot {
                   )) ||
               dataset.segmentedTimeSeries == null
           ? null
-          : SegmentedTimeSeriesData.fromJson(
+          : copyArtifacts
+          ? SegmentedTimeSeriesData.fromJson(
               dataset.segmentedTimeSeries!.toJson(),
-            ),
+            )
+          : dataset.segmentedTimeSeries,
       spectrum:
           (kinds != null && !kinds.contains(BrainStoryArtifactKind.spectrum)) ||
               dataset.spectrum == null
           ? null
-          : FrequencySpectrumData.fromJson(dataset.spectrum!.toJson()),
+          : copyArtifacts
+          ? FrequencySpectrumData.fromJson(dataset.spectrum!.toJson())
+          : dataset.spectrum,
       fooofResult:
           (kinds != null &&
                   !kinds.contains(BrainStoryArtifactKind.fooofResult)) ||
               dataset.fooofResult == null
           ? null
-          : FooofResultData.fromJson(dataset.fooofResult!.toJson()),
+          : copyArtifacts
+          ? FooofResultData.fromJson(dataset.fooofResult!.toJson())
+          : dataset.fooofResult,
       featureTable:
           (kinds != null &&
                   !kinds.contains(BrainStoryArtifactKind.featureTable)) ||
               dataset.featureTable == null
           ? null
-          : FeatureTableData.fromJson(dataset.featureTable!.toJson()),
+          : copyArtifacts
+          ? FeatureTableData.fromJson(dataset.featureTable!.toJson())
+          : dataset.featureTable,
       gaussianMixture:
           (kinds != null &&
                   !kinds.contains(BrainStoryArtifactKind.gaussianMixture)) ||
               dataset.gaussianMixture == null
           ? null
-          : GaussianMixtureData.fromJson(dataset.gaussianMixture!.toJson()),
+          : copyArtifacts
+          ? GaussianMixtureData.fromJson(dataset.gaussianMixture!.toJson())
+          : dataset.gaussianMixture,
       bridgeDetection:
           (kinds != null &&
                   !kinds.contains(BrainStoryArtifactKind.bridgeDetection)) ||
               dataset.bridgeDetection == null
           ? null
-          : BridgeDetectionData.fromJson(dataset.bridgeDetection!.toJson()),
+          : copyArtifacts
+          ? BridgeDetectionData.fromJson(dataset.bridgeDetection!.toJson())
+          : dataset.bridgeDetection,
       timeFrequency:
           (kinds != null &&
                   !kinds.contains(BrainStoryArtifactKind.timeFrequency)) ||
               dataset.timeFrequency == null
           ? null
-          : TimeFrequencyData.fromJson(dataset.timeFrequency!.toJson()),
+          : copyArtifacts
+          ? TimeFrequencyData.fromJson(dataset.timeFrequency!.toJson())
+          : dataset.timeFrequency,
       matrixTransformation:
           (kinds != null &&
                   !kinds.contains(
@@ -120,9 +135,11 @@ class DatasetArtifactSnapshot {
                   )) ||
               dataset.matrixTransformation == null
           ? null
-          : MatrixTransformationData.fromJson(
+          : copyArtifacts
+          ? MatrixTransformationData.fromJson(
               dataset.matrixTransformation!.toJson(),
-            ),
+            )
+          : dataset.matrixTransformation,
       markers: (kinds != null && kinds.contains(BrainStoryArtifactKind.markers))
           ? List<TimeMarker>.from(
               dataset.timeSeries?.markers ?? const <TimeMarker>[],
