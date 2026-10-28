@@ -4871,6 +4871,7 @@ time,Fz,Cz
       final NodeModel importNode = logic.nodes[0];
       final NodeModel psdNode = logic.nodes[1];
       importNode.datasetStates[dataset.id] = DatasetState.done;
+      psdNode.params.remove('windowOverlapPercent');
       logic.connections.add(<String, dynamic>{
         'fromNode': importNode.id,
         'fromPort': 0,
@@ -4887,6 +4888,14 @@ time,Fz,Cz
       );
       final NodeModel segmentationNode = logic.nodes.firstWhere(
         (NodeModel node) => node.type is SegmentationNodeType,
+      );
+      expect(
+        segmentationNode.params['equalWindowOverlapPercent'],
+        PSDNodeType.defaultWindowOverlapPercent,
+      );
+      expect(
+        markerNode.params['windowOverlapPercent'],
+        PSDNodeType.defaultWindowOverlapPercent,
       );
       expect(
         logic.connections.any(

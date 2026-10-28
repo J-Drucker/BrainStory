@@ -4752,7 +4752,8 @@ class CanvasLogic {
   }
 
   double _psdWindowOverlapPercent(NodeModel psdNode) {
-    return ((psdNode.params['windowOverlapPercent'] as num?)?.toDouble() ?? 0.0)
+    return ((psdNode.params['windowOverlapPercent'] as num?)?.toDouble() ??
+            PSDNodeType.defaultWindowOverlapPercent)
         .clamp(0.0, 95.0)
         .toDouble();
   }

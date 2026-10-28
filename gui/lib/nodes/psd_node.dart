@@ -8,6 +8,8 @@ import '../platform/brainstory_engine.dart';
 import 'node_type.dart';
 
 class PSDNodeType extends NodeType {
+  static const double defaultWindowOverlapPercent = 10.0;
+
   @override
   String get title => 'PSD';
 
@@ -25,7 +27,7 @@ class PSDNodeType extends NodeType {
     'parentSegmentsNodeId': '',
     'windowing': 'hamming',
     'windowLengthSec': 2.0,
-    'windowOverlapPercent': 10,
+    'windowOverlapPercent': defaultWindowOverlapPercent,
   };
 
   @override
@@ -51,7 +53,10 @@ class PSDNodeType extends NodeType {
     params.putIfAbsent('parentSegmentsNodeId', () => '');
     params.putIfAbsent('windowing', () => 'hamming');
     params.putIfAbsent('windowLengthSec', () => 2.0);
-    params.putIfAbsent('windowOverlapPercent', () => 50);
+    params.putIfAbsent(
+      'windowOverlapPercent',
+      () => defaultWindowOverlapPercent,
+    );
     final List<_ParentSegmentOption> parentSegmentOptions =
         _parentSegmentOptionsFromParams(params);
     final bool useParentSegments = params['useParentSegments'] == true;

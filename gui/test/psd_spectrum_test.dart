@@ -6,6 +6,26 @@ import 'package:brainstory_gui/nodes/psd_node.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('PSD overlap default is identical in defaults and parameter setup', () {
+    final PSDNodeType node = PSDNodeType();
+    final Map<String, dynamic> params = <String, dynamic>{};
+
+    node.buildBody(
+      params,
+      datasets: const <String, Dataset>{},
+      setState: (void Function() callback) => callback(),
+    );
+
+    expect(
+      node.defaultParams['windowOverlapPercent'],
+      PSDNodeType.defaultWindowOverlapPercent,
+    );
+    expect(
+      params['windowOverlapPercent'],
+      PSDNodeType.defaultWindowOverlapPercent,
+    );
+  });
+
   test('PSD is invariant to a constant signal offset', () {
     const double sampleRate = 256.0;
     final List<double> centered = List<double>.generate(
