@@ -798,16 +798,310 @@ ImpedanceData? _subsetImpedanceData(
   );
 }
 
-class EigenvalueDecompositionNodeType extends _MatrixTransformNodeType {
+class EigenvalueDecompositionNodeType extends NodeType {
   @override
-  String get title => 'Eigenvalue Decomposition';
+  String get title => 'Generalized Eigendecomposition';
 
   @override
-  String get methodName => 'EV';
+  NodeCategory get category => NodeCategory.transform;
 
   @override
-  String get description =>
-      'Eigenvalue decomposition placeholder. This will eventually emit transformed data plus eigenvectors/eigenvalues and related scaling metadata.';
+  String get subcategory => 'Matrix Transformation';
+
+  @override
+  Map<String, dynamic> get defaultParams => <String, dynamic>{
+    'signalConditions': <String>[],
+    'referenceConditions': <String>[],
+    'componentCount': 1,
+    'regularization': 0.01,
+  };
+
+  @override
+  List<PortSpec> get inputs => const <PortSpec>[
+    PortSpec(name: 'signal', type: PortType.signal),
+    PortSpec(name: 'segments', type: PortType.metadata),
+  ];
+
+  @override
+  List<PortSpec> get outputs => const <PortSpec>[
+    PortSpec(name: 'components', type: PortType.signal),
+    PortSpec(name: 'transform', type: PortType.matrixTransformation),
+  ];
+
+  @override
+  Widget buildBody(
+    Map<String, dynamic> params, {
+    required Map<String, Dataset> datasets,
+    required void Function(void Function()) setState,
+  }) {
+    params.putIfAbsent('signalConditions', () => <String>[]);
+    params.putIfAbsent('referenceConditions', () => <String>[]);
+    params.putIfAbsent('componentCount', () => 1);
+    params.putIfAbsent('regularization', () => 0.01);
+    final List<String> conditions = <String>{
+      for (final Dataset dataset in datasets.values)
+        for (final SignalSegmentData segment
+            in dataset.segmentedTimeSeries?.segments ??
+                const <SignalSegmentData>[])
+          segment.label,
+    }.toList()..sort();
+    final Set<String> signalConditions =
+        (params['signalConditions'] as List<dynamic>? ?? const <dynamic>[])
+            .map((dynamic value) => value.toString())
+            .toSet();
+    final Set<String> referenceConditions =
+        (params['referenceConditions'] as List<dynamic>? ?? const <dynamic>[])
+            .map((dynamic value) => value.toString())
+            .toSet();
+
+    Widget conditionChoices(
+      Set<String> selected,
+      Set<String> unavailable,
+      String paramKey,
+    ) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: conditions
+            .map(
+              (String condition) => FilterChip(
+                label: Text(condition),
+                selected: selected.contains(condition),
+                onSelected: unavailable.contains(condition)
+                    ? null
+                    : (bool value) {
+                        setState(() {
+                          value
+                              ? selected.add(condition)
+                              : selected.remove(condition);
+                          params[paramKey] = selected.toList()..sort();
+                        });
+                      },
+              ),
+            )
+            .toList(growable: false),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const Text(
+          'Find spatial filters that maximize covariance in signal conditions relative to reference conditions.',
+          style: TextStyle(color: Colors.black87),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Signal conditions (S)',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        if (conditions.isEmpty)
+          const Text('Connect segmented data to choose conditions.')
+        else
+          conditionChoices(
+            signalConditions,
+            referenceConditions,
+            'signalConditions',
+          ),
+        const SizedBox(height: 12),
+        const Text(
+          'Reference conditions (R)',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        if (conditions.isNotEmpty)
+          conditionChoices(
+            referenceConditions,
+            signalConditions,
+            'referenceConditions',
+          ),
+        const SizedBox(height: 12),
+        NodeParamTextField(
+          params: params,
+          paramKey: 'componentCount',
+          labelText: 'Components',
+          helperText: 'Use 0 to retain the numerical rank.',
+          keyboardType: TextInputType.number,
+          parser: (String value, dynamic previous) =>
+              int.tryParse(value) ?? previous,
+        ),
+        const SizedBox(height: 8),
+        NodeParamTextField(
+          params: params,
+          paramKey: 'regularization',
+          labelText: 'Reference regularization',
+          helperText: 'Shrinkage proportion from 0 to 1; 0.01 is 1%.',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          parser: (String value, dynamic previous) =>
+              double.tryParse(value) ?? previous,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> run(Dataset dataset, Map<String, dynamic> params) async {
+    final TimeSeriesData? timeSeries = dataset.timeSeries;
+    final SegmentedTimeSeriesData? segmented = dataset.segmentedTimeSeries;
+    if (timeSeries == null || segmented == null || segmented.segments.isEmpty) {
+      throw ArgumentError(
+        'Generalized eigendecomposition requires signal and segmented data.',
+      );
+    }
+    final Set<String> signalConditions =
+        (params['signalConditions'] as List<dynamic>? ?? const <dynamic>[])
+            .map((dynamic value) => value.toString())
+            .toSet();
+    final Set<String> referenceConditions =
+        (params['referenceConditions'] as List<dynamic>? ?? const <dynamic>[])
+            .map((dynamic value) => value.toString())
+            .toSet();
+    if (signalConditions.isEmpty || referenceConditions.isEmpty) {
+      throw ArgumentError('Select signal and reference conditions for GED.');
+    }
+    if (signalConditions.intersection(referenceConditions).isNotEmpty) {
+      throw ArgumentError(
+        'GED signal and reference conditions cannot overlap.',
+      );
+    }
+    final int channelCount = timeSeries.channelCount;
+    if (channelCount < 2) {
+      throw ArgumentError('GED requires at least two channels.');
+    }
+    final int componentCount = (params['componentCount'] as num?)?.toInt() ?? 1;
+    final double regularization =
+        (params['regularization'] as num?)?.toDouble() ?? 0.01;
+    if (componentCount < 0 || componentCount > channelCount) {
+      throw ArgumentError(
+        'GED components must be 0 (automatic) or no greater than the channel count.',
+      );
+    }
+    if (!regularization.isFinite || regularization < 0 || regularization > 1) {
+      throw ArgumentError('GED regularization must be between 0 and 1.');
+    }
+
+    final List<List<double>> signal = _gedConditionSamples(
+      segmented,
+      signalConditions,
+      channelCount,
+      'signal',
+    );
+    final List<List<double>> reference = _gedConditionSamples(
+      segmented,
+      referenceConditions,
+      channelCount,
+      'reference',
+    );
+    final NativeGedResult? result = await computeGedBackground(
+      signal,
+      reference,
+      componentCount: componentCount,
+      regularization: regularization,
+    );
+    if (result == null) {
+      throw UnsupportedError(
+        'Generalized eigendecomposition requires the BrainStory Rust engine on this platform.',
+      );
+    }
+    final List<List<double>> activations =
+        await applyIcaBackground(
+          timeSeries.channels,
+          unmixingMatrix: result.filters,
+          channelMeans: List<double>.filled(channelCount, 0.0),
+        ) ??
+        _applyIcaUnmixing(
+          timeSeries.channels,
+          result.filters,
+          List<double>.filled(channelCount, 0.0),
+        );
+    final List<String> labels = List<String>.generate(
+      result.filters.length,
+      (int index) => 'GED ${index + 1}',
+      growable: false,
+    );
+    final List<String> sourceLabels =
+        timeSeries.channelLabels.length == channelCount
+        ? List<String>.from(timeSeries.channelLabels)
+        : List<String>.generate(
+            channelCount,
+            (int index) => 'Channel ${index + 1}',
+            growable: false,
+          );
+    final String source = timeSeries.source.isEmpty
+        ? 'GED time-domain contrast'
+        : '${timeSeries.source} -> GED time-domain contrast';
+    dataset.timeSeries = TimeSeriesData(
+      channelSamples: activations,
+      sampleRate: timeSeries.sampleRate,
+      channelLabels: labels,
+      markers: timeSeries.markers,
+      factors: timeSeries.factors,
+      source: source,
+    );
+    dataset.segmentedTimeSeries = null;
+    dataset.matrixTransformation = MatrixTransformationData(
+      matrix: result.filters,
+      unmixingMatrix: result.filters,
+      channelMeans: List<double>.filled(channelCount, 0.0),
+      originalChannelLabels: sourceLabels,
+      sourceChannelLabels: sourceLabels,
+      selectedChannelIndices: List<int>.generate(
+        channelCount,
+        (int index) => index,
+      ),
+      originalSampleRate: timeSeries.sampleRate,
+      originalChannelCoordinates: timeSeries.channelCoordinates,
+      originalImpedanceData: timeSeries.impedanceData,
+      componentLabels: labels,
+      componentEnergies: result.eigenvalues,
+      generalizedEigenvalues: result.eigenvalues,
+      componentMaps: result.componentMaps,
+      algorithm: 'GED time-domain covariance contrast',
+      numericalRank: result.numericalRank,
+      fitScope: 'segmented conditions',
+      fitSampleCount: result.signalSampleCount + result.referenceSampleCount,
+      fitMarkerLabels: <String>[
+        ...signalConditions.map((String label) => 'S:$label'),
+        ...referenceConditions.map((String label) => 'R:$label'),
+      ],
+      source:
+          '$source; S=${signalConditions.join(', ')}; R=${referenceConditions.join(', ')}; regularization=${result.regularization}',
+    );
+  }
+}
+
+List<List<double>> _gedConditionSamples(
+  SegmentedTimeSeriesData segmented,
+  Set<String> conditions,
+  int channelCount,
+  String groupName,
+) {
+  final List<SignalSegmentData> selected = segmented.segments
+      .where((SignalSegmentData segment) => conditions.contains(segment.label))
+      .toList(growable: false);
+  if (selected.isEmpty) {
+    throw ArgumentError('No GED $groupName segments matched the selection.');
+  }
+  final List<List<double>> channels = List<List<double>>.generate(
+    channelCount,
+    (_) => <double>[],
+    growable: false,
+  );
+  for (final SignalSegmentData segment in selected) {
+    final List<List<double>> segmentChannels = segmented
+        .channelSamplesForSegment(segment);
+    if (segmentChannels.length != channelCount) {
+      throw ArgumentError(
+        'GED $groupName segments must match the continuous signal channel count.',
+      );
+    }
+    for (int channel = 0; channel < channelCount; channel++) {
+      channels[channel].addAll(segmentChannels[channel]);
+    }
+  }
+  return channels;
 }
 
 class MicrostatesNodeType extends NodeType {

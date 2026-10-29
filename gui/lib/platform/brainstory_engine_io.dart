@@ -128,6 +128,27 @@ typedef _IcaDart =
       int seed,
     );
 
+typedef _GedNative =
+    ffi.Pointer<ffi.Uint8> Function(
+      ffi.Pointer<ffi.Double> signal,
+      ffi.IntPtr signalSampleCount,
+      ffi.Pointer<ffi.Double> reference,
+      ffi.IntPtr referenceSampleCount,
+      ffi.IntPtr channelCount,
+      ffi.IntPtr componentCount,
+      ffi.Double regularization,
+    );
+typedef _GedDart =
+    ffi.Pointer<ffi.Uint8> Function(
+      ffi.Pointer<ffi.Double> signal,
+      int signalSampleCount,
+      ffi.Pointer<ffi.Double> reference,
+      int referenceSampleCount,
+      int channelCount,
+      int componentCount,
+      double regularization,
+    );
+
 typedef _WaveletNative =
     ffi.Pointer<ffi.Uint8> Function(
       ffi.Pointer<ffi.Double> samples,
@@ -397,6 +418,89 @@ NativeIcaResult? computeIcaNative(
     maxIterations: maxIterations,
     seed: seed,
   );
+}
+
+NativeGedResult? computeGedNative(
+  List<List<double>> signal,
+  List<List<double>> reference, {
+  required int componentCount,
+  required double regularization,
+}) {
+  if (signal.length < 2 || reference.length != signal.length) {
+    throw ArgumentError(
+      'GED requires matching data with at least two channels.',
+    );
+  }
+  final int signalSampleCount = signal.first.length;
+  final int referenceSampleCount = reference.first.length;
+  if (signalSampleCount == 0 ||
+      referenceSampleCount == 0 ||
+      signal.any(
+        (List<double> channel) => channel.length != signalSampleCount,
+      ) ||
+      reference.any(
+        (List<double> channel) => channel.length != referenceSampleCount,
+      )) {
+    throw ArgumentError(
+      'GED channels must be nonempty and equal within each group.',
+    );
+  }
+  final _GedDart? ged = _engineLibrary.ged;
+  if (ged == null || _nativeMemory.unavailable) return null;
+  final int signalValueCount = signal.length * signalSampleCount;
+  final int referenceValueCount = reference.length * referenceSampleCount;
+  final ffi.Pointer<ffi.Double> signalPtr = _nativeMemory.callocDouble(
+    signalValueCount,
+  );
+  final ffi.Pointer<ffi.Double> referencePtr = _nativeMemory.callocDouble(
+    referenceValueCount,
+  );
+  try {
+    int offset = 0;
+    for (final List<double> channel in signal) {
+      signalPtr
+          .asTypedList(signalValueCount)
+          .setRange(offset, offset + signalSampleCount, channel);
+      offset += signalSampleCount;
+    }
+    offset = 0;
+    for (final List<double> channel in reference) {
+      referencePtr
+          .asTypedList(referenceValueCount)
+          .setRange(offset, offset + referenceSampleCount, channel);
+      offset += referenceSampleCount;
+    }
+    final ffi.Pointer<ffi.Uint8> resultPointer = ged(
+      signalPtr,
+      signalSampleCount,
+      referencePtr,
+      referenceSampleCount,
+      signal.length,
+      componentCount,
+      regularization,
+    );
+    if (resultPointer == ffi.nullptr) {
+      throw StateError('The native GED engine returned no result.');
+    }
+    try {
+      final Map<String, dynamic> response = Map<String, dynamic>.from(
+        jsonDecode(_decodeNativeString(resultPointer)) as Map,
+      );
+      if (response['ok'] != true) {
+        throw StateError(
+          response['error']?.toString() ?? 'The native GED engine failed.',
+        );
+      }
+      return NativeGedResult.fromJson(
+        Map<String, dynamic>.from(response['result'] as Map),
+      );
+    } finally {
+      _engineLibrary.freeString(resultPointer);
+    }
+  } finally {
+    _nativeMemory.free(signalPtr.cast<ffi.Void>());
+    _nativeMemory.free(referencePtr.cast<ffi.Void>());
+  }
 }
 
 NativeIcaResult? computeIcaNativeFlat(
@@ -841,6 +945,16 @@ class _BrainstoryEngineLibrary {
     }
   }
 
+  _GedDart? get ged {
+    final ffi.DynamicLibrary? library = _library;
+    if (library == null) return null;
+    try {
+      return library.lookupFunction<_GedNative, _GedDart>('brainstory_ged');
+    } catch (_) {
+      return null;
+    }
+  }
+
   _ApplyIcaDart? get applyIca {
     final ffi.DynamicLibrary? library = _library;
     if (library == null) {
@@ -939,14 +1053,14 @@ class _BrainstoryEngineLibrary {
         ? _join(_join(executableDirectory.path, 'lib'), libraryName)
         : _join(executableDirectory.path, libraryName);
     final Set<String> candidates = <String>{
-      libraryName,
+      _join(Directory.current.path, '../engine/target/release/$libraryName'),
+      _join(Directory.current.path, '../engine/target/debug/$libraryName'),
+      _join(Directory.current.path, 'engine/target/release/$libraryName'),
+      _join(Directory.current.path, 'engine/target/debug/$libraryName'),
       bundledLibraryPath,
       _join(executableDirectory.path, libraryName),
       _join(Directory.current.path, libraryName),
-      _join(Directory.current.path, '../engine/target/debug/$libraryName'),
-      _join(Directory.current.path, '../engine/target/release/$libraryName'),
-      _join(Directory.current.path, 'engine/target/debug/$libraryName'),
-      _join(Directory.current.path, 'engine/target/release/$libraryName'),
+      libraryName,
     };
 
     for (final String candidate in candidates) {

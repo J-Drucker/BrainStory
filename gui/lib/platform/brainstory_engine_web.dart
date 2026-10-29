@@ -78,6 +78,24 @@ NativeIcaResult? computeIcaNative(
       as Map<String, dynamic>,
 );
 
+NativeGedResult? computeGedNative(
+  List<List<double>> signal,
+  List<List<double>> reference, {
+  required int componentCount,
+  required double regularization,
+}) => NativeGedResult.fromJson(
+  Map<String, dynamic>.from(
+    _execute(<String, dynamic>{
+          'operation': 'ged',
+          'signal': signal,
+          'reference': reference,
+          'components': componentCount,
+          'regularization': regularization,
+        })
+        as Map,
+  ),
+);
+
 List<List<double>>? applyIcaNative(
   List<List<double>> channels, {
   required List<List<double>> unmixingMatrix,

@@ -2052,11 +2052,23 @@ class CanvasLogic {
       case 'Edit Channels and Markers':
         return 'Manual channel edits and marker edits were incorporated together into the analysis graph.';
       case 'PCA':
-      case 'Eigenvalue Decomposition':
       case 'Microstates':
       case 'K-Means':
       case 'CNN':
         return '${node.title} was included as a configured processing stage in the workflow.';
+      case 'Generalized Eigendecomposition':
+        final List<String> signal =
+            (params['signalConditions'] as List<dynamic>? ?? const <dynamic>[])
+                .map((dynamic value) => value.toString())
+                .toList(growable: false);
+        final List<String> reference =
+            (params['referenceConditions'] as List<dynamic>? ??
+                    const <dynamic>[])
+                .map((dynamic value) => value.toString())
+                .toList(growable: false);
+        final double regularization =
+            (params['regularization'] as num?)?.toDouble() ?? 0.01;
+        return 'Generalized eigendecomposition maximized time-domain covariance for ${signal.join(', ')} relative to ${reference.join(', ')}, with ${(regularization * 100).toStringAsFixed(2)}% reference-covariance shrinkage.';
       case 'ICA':
         final int componentCount =
             (params['componentCount'] as num?)?.toInt() ?? 0;
@@ -4395,7 +4407,9 @@ class CanvasLogic {
       editorParams['_icaMarkerLabels'] = options.markers;
     }
     final Map<String, Dataset> editorDatasets =
-        node.type is SegmentationNodeType || node.type is ExportNodeType
+        node.type is SegmentationNodeType ||
+            node.type is ExportNodeType ||
+            node.type is EigenvalueDecompositionNodeType
         ? await inputDatasetViewsForNode(node.id)
         : _datasetsById();
     if (!context.mounted) {
@@ -10029,6 +10043,7 @@ class CanvasLogic {
   NodeType? _nodeTypeByTitle(String title) {
     final String normalizedTitle = switch (title) {
       'Add/Remove Markers' => 'Edit Markers',
+      'Eigenvalue Decomposition' => 'Generalized Eigendecomposition',
       _ => title,
     };
     for (final NodeType type in availableNodes) {

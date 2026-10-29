@@ -311,3 +311,44 @@ class NativeIcaResult {
     );
   }
 }
+
+class NativeGedResult {
+  const NativeGedResult({
+    required this.filters,
+    required this.componentMaps,
+    required this.eigenvalues,
+    required this.signalSampleCount,
+    required this.referenceSampleCount,
+    required this.numericalRank,
+    required this.regularization,
+  });
+
+  final List<List<double>> filters;
+  final List<List<double>> componentMaps;
+  final List<double> eigenvalues;
+  final int signalSampleCount;
+  final int referenceSampleCount;
+  final int numericalRank;
+  final double regularization;
+
+  factory NativeGedResult.fromJson(Map<String, dynamic> json) {
+    List<double> vector(dynamic value) =>
+        (value as List<dynamic>? ?? const <dynamic>[])
+            .map((dynamic item) => (item as num).toDouble())
+            .toList(growable: false);
+    List<List<double>> matrix(dynamic value) =>
+        (value as List<dynamic>? ?? const <dynamic>[])
+            .map(vector)
+            .toList(growable: false);
+    return NativeGedResult(
+      filters: matrix(json['filters']),
+      componentMaps: matrix(json['componentMaps']),
+      eigenvalues: vector(json['eigenvalues']),
+      signalSampleCount: (json['signalSampleCount'] as num?)?.toInt() ?? 0,
+      referenceSampleCount:
+          (json['referenceSampleCount'] as num?)?.toInt() ?? 0,
+      numericalRank: (json['numericalRank'] as num?)?.toInt() ?? 0,
+      regularization: (json['regularization'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}

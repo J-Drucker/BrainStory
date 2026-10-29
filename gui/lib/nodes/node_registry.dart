@@ -145,7 +145,6 @@ class NodeRegistry {
     NodeRegistryEntry(
       group: NodeGroup.transform,
       create: () => EigenvalueDecompositionNodeType(),
-      visible: false,
     ),
     NodeRegistryEntry(
       group: NodeGroup.transform,

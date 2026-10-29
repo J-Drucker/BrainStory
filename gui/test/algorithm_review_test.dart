@@ -21,6 +21,7 @@ void main() {
       PSDNodeType().algorithmReview,
       TimeFrequencyNodeType().algorithmReview,
       ICANodeType().algorithmReview,
+      EigenvalueDecompositionNodeType().algorithmReview,
       IcaComponentRejectionNodeType().algorithmReview,
       SegmentationNodeType().algorithmReview,
       ResampleNodeType().algorithmReview,

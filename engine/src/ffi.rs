@@ -5,6 +5,7 @@ use std::slice;
 use crate::bridge_detection::detect_bridges;
 use crate::filtering::bandpass_filter;
 use crate::gaussian_mixture::fit_gaussian_mixture;
+use crate::ged::generalized_eigendecomposition;
 use crate::ica::{apply_unmixing_flat_into, fast_ica, fit_fast_ica};
 use crate::spectrum::single_sided_spectrum;
 use crate::wavelet::morlet_power;
@@ -12,6 +13,43 @@ use serde_json::json;
 
 pub const STATUS_OK: i32 = 0;
 pub const STATUS_INVALID_ARGUMENT: i32 = 1;
+
+#[no_mangle]
+pub extern "C" fn brainstory_ged(
+    signal_ptr: *const f64,
+    signal_sample_count: usize,
+    reference_ptr: *const f64,
+    reference_sample_count: usize,
+    channel_count: usize,
+    component_count: usize,
+    regularization: f64,
+) -> *mut c_char {
+    let result = if signal_ptr.is_null() || reference_ptr.is_null() {
+        Err("GED did not receive signal and reference buffers.".to_string())
+    } else if let (Some(signal_value_count), Some(reference_value_count)) = (
+        channel_count.checked_mul(signal_sample_count),
+        channel_count.checked_mul(reference_sample_count),
+    ) {
+        let signal = unsafe { slice::from_raw_parts(signal_ptr, signal_value_count) }
+            .chunks_exact(signal_sample_count)
+            .map(|channel| channel.to_vec())
+            .collect::<Vec<Vec<f64>>>();
+        let reference = unsafe { slice::from_raw_parts(reference_ptr, reference_value_count) }
+            .chunks_exact(reference_sample_count)
+            .map(|channel| channel.to_vec())
+            .collect::<Vec<Vec<f64>>>();
+        generalized_eigendecomposition(&signal, &reference, component_count, regularization)
+    } else {
+        Err("GED input dimensions overflowed the native address space.".into())
+    };
+    let payload = match result {
+        Ok(result) => json!({"ok": true, "result": result}),
+        Err(error) => json!({"ok": false, "error": error}),
+    };
+    CString::new(payload.to_string())
+        .expect("JSON cannot contain NUL bytes")
+        .into_raw()
+}
 
 #[no_mangle]
 pub extern "C" fn brainstory_bridge_detection(

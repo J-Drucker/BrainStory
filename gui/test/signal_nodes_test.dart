@@ -137,6 +137,7 @@ void main() {
     }
     expect(visibleTitles, contains('Time-Frequency (Wavelet)'));
     expect(visibleTitles, contains('Gaussian Mixture'));
+    expect(visibleTitles, contains('Generalized Eigendecomposition'));
   });
 
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -4730,6 +4731,92 @@ time,Fz,Cz
       dataset.spectrum!.channelPowers.first.reduce(math.max),
       greaterThan(dataset.spectrum!.channelPowers.last.reduce(math.max)),
     );
+  });
+
+  test('GED enhances a segmented time-domain contrast in Rust', () async {
+    const int sampleCount = 256;
+    final List<double> enhanced = List<double>.generate(
+      sampleCount,
+      (int index) => math.sin(index * 0.11) * 4.0,
+      growable: false,
+    );
+    final List<double> baseline = List<double>.generate(
+      sampleCount,
+      (int index) => math.sin(index * 0.11),
+      growable: false,
+    );
+    final List<double> comparison = List<double>.generate(
+      sampleCount,
+      (int index) => math.sin(index * 0.17),
+      growable: false,
+    );
+    final TimeMarker marker = TimeMarker(label: 'event', onsetMicros: 1000);
+    final Factor factor = Factor(
+      name: 'condition',
+      levels: const <FactorLevel>[
+        FactorLevel(name: 'target', markerKeys: <String>{'event|target'}),
+      ],
+    );
+    final Dataset dataset = Dataset('ged', label: 'GED')
+      ..timeSeries = TimeSeriesData(
+        channelSamples: <List<double>>[
+          <double>[...enhanced, ...baseline],
+          <double>[...comparison, ...comparison],
+        ],
+        sampleRate: 256,
+        channelLabels: const <String>['Fz', 'Pz'],
+        markers: <TimeMarker>[marker],
+        factors: <Factor>[factor],
+        source: 'contrast.edf',
+      )
+      ..segmentedTimeSeries = SegmentedTimeSeriesData(
+        sampleRate: 256,
+        channelLabels: const <String>['Fz', 'Pz'],
+        source: 'segments',
+        segments: <SignalSegmentData>[
+          SignalSegmentData(
+            channelSamples: <List<double>>[enhanced, comparison],
+            startSeconds: 0,
+            stopSeconds: 1,
+            label: 'target',
+          ),
+          SignalSegmentData(
+            channelSamples: <List<double>>[baseline, comparison],
+            startSeconds: 1,
+            stopSeconds: 2,
+            label: 'control',
+          ),
+        ],
+      );
+
+    await EigenvalueDecompositionNodeType().run(dataset, <String, dynamic>{
+      'signalConditions': <String>['target'],
+      'referenceConditions': <String>['control'],
+      'componentCount': 2,
+      'regularization': 0.01,
+    });
+
+    expect(dataset.timeSeries!.channelLabels, <String>['GED 1', 'GED 2']);
+    expect(dataset.timeSeries!.markers.single.label, marker.label);
+    expect(dataset.timeSeries!.factors.single.name, factor.name);
+    expect(dataset.segmentedTimeSeries, isNull);
+    final MatrixTransformationData transform = dataset.matrixTransformation!;
+    expect(transform.matrix, hasLength(2));
+    expect(transform.generalizedEigenvalues, hasLength(2));
+    expect(
+      transform.generalizedEigenvalues.first,
+      greaterThan(transform.generalizedEigenvalues.last),
+    );
+    expect(transform.componentMaps, hasLength(2));
+    expect(
+      transform.matrix.first[0].abs(),
+      greaterThan(transform.matrix.first[1].abs()),
+    );
+    final MatrixTransformationData restored = MatrixTransformationData.fromJson(
+      transform.toJson(),
+    );
+    expect(restored.generalizedEigenvalues, transform.generalizedEigenvalues);
+    expect(restored.componentMaps, transform.componentMaps);
   });
 
   test('Resample node reports execution chunks by channel', () async {

@@ -29,6 +29,13 @@ NativeIcaResult? computeIcaNative(
   required int seed,
 }) => null;
 
+NativeGedResult? computeGedNative(
+  List<List<double>> signal,
+  List<List<double>> reference, {
+  required int componentCount,
+  required double regularization,
+}) => null;
+
 List<List<double>>? applyIcaNative(
   List<List<double>> channels, {
   required List<List<double>> unmixingMatrix,

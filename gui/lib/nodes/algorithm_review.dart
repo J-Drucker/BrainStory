@@ -149,6 +149,35 @@ nodeAlgorithmReviews = <String, AlgorithmReview>{
     ],
     testFiles: <String>['engine/src/ica.rs', 'gui/test/ica_node_test.dart'],
   ),
+  'Generalized Eigendecomposition': AlgorithmReview(
+    implementation: AlgorithmImplementation.rust,
+    summary:
+        'Time-domain generalized eigendecomposition finds spatial filters that maximize covariance in selected signal segments relative to selected reference segments.',
+    procedure: <String>[
+      'Concatenate all selected signal-condition segments within each channel, and independently concatenate the selected reference-condition segments.',
+      'Subtract each channel mean within each contrast group and calculate channel-by-channel sample covariance matrices S and R.',
+      'Regularize R as (1 - gamma) R + gamma alpha I, where alpha is the mean eigenvalue of R; this preserves the trace.',
+      'Whiten the regularized R, eigendecompose the whitened S, and transform the eigenvectors back into sensor space.',
+      'Sort components by descending generalized eigenvalue, unit-normalize every spatial filter, and orient its largest absolute coefficient positive for deterministic signs.',
+      'Apply the retained filters to the complete continuous signal. Compute interpretable component maps as S times each spatial filter.',
+    ],
+    parameters: <String>[
+      'Signal conditions define covariance S; reference conditions define covariance R. The two selections cannot overlap.',
+      'Components: zero retains the numerical rank; otherwise 1 through the channel count.',
+      'Reference regularization gamma: 0-1, default 0.01 (1%).',
+    ],
+    assumptions: <String>[
+      'Input data should be cleaned first; GED maximizes the requested statistical contrast and does not distinguish neural signal from artifact.',
+      'Both groups must have matching channels and more samples than channels.',
+      'The first component maximizes the S-to-R covariance ratio; later components are ordered by decreasing generalized eigenvalue.',
+      'Spatial filters are not physiologically interpretable maps; component maps are stored separately.',
+    ],
+    sourceFiles: <String>[
+      'gui/lib/nodes/matrix_transform_nodes.dart',
+      'engine/src/ged.rs',
+    ],
+    testFiles: <String>['engine/src/ged.rs', 'gui/test/signal_nodes_test.dart'],
+  ),
   'Apply ICA': AlgorithmReview(
     implementation: AlgorithmImplementation.rust,
     summary:

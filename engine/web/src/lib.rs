@@ -4,6 +4,8 @@ mod bridge_detection;
 mod filtering;
 #[path = "../../src/gaussian_mixture.rs"]
 mod gaussian_mixture;
+#[path = "../../src/ged.rs"]
+mod ged;
 #[path = "../../src/ica.rs"]
 mod ica;
 #[path = "../../src/spectrum.rs"]
@@ -49,6 +51,12 @@ enum Request {
         regularization: f64,
         standardize: bool,
         seed: u64,
+    },
+    Ged {
+        signal: Vec<Vec<f64>>,
+        reference: Vec<Vec<f64>>,
+        components: usize,
+        regularization: f64,
     },
     Ica {
         channels: Vec<Vec<f64>>,
@@ -123,6 +131,13 @@ fn execute(request: Request) -> Result<Value, String> {
         )
         .and_then(|value| serde_json::to_value(value).ok())
         .ok_or("Invalid Gaussian mixture input".into()),
+        Request::Ged {
+            signal,
+            reference,
+            components,
+            regularization,
+        } => ged::generalized_eigendecomposition(&signal, &reference, components, regularization)
+            .and_then(|value| serde_json::to_value(value).map_err(|error| error.to_string())),
         Request::Ica {
             channels,
             components,

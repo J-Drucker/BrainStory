@@ -112,6 +112,31 @@ Future<NativeIcaResult?> computeIcaBackground(
   );
 }
 
+Future<NativeGedResult?> computeGedBackground(
+  List<List<double>> signal,
+  List<List<double>> reference, {
+  required int componentCount,
+  required double regularization,
+}) async {
+  final dynamic result = await executeBrowserEngine(<String, dynamic>{
+    'operation': 'ged',
+    'signal': signal,
+    'reference': reference,
+    'components': componentCount,
+    'regularization': regularization,
+  });
+  if (result is NativeGedResult) return result;
+  if (result != null) {
+    return NativeGedResult.fromJson(Map<String, dynamic>.from(result as Map));
+  }
+  return computeGedNative(
+    signal,
+    reference,
+    componentCount: componentCount,
+    regularization: regularization,
+  );
+}
+
 Future<NativeWaveletResult?> computeWaveletBackground(
   List<double> samples, {
   required double sampleRate,
@@ -275,6 +300,18 @@ NativeIcaResult? computeIcaNative(
     seed: seed,
   );
 }
+
+NativeGedResult? computeGedNative(
+  List<List<double>> signal,
+  List<List<double>> reference, {
+  required int componentCount,
+  required double regularization,
+}) => impl.computeGedNative(
+  signal,
+  reference,
+  componentCount: componentCount,
+  regularization: regularization,
+);
 
 List<List<double>>? applyIcaNative(
   List<List<double>> channels, {

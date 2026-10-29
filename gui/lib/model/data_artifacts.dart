@@ -1787,6 +1787,8 @@ class MatrixTransformationData {
     this.originalImpedanceData,
     this.componentLabels = const <String>[],
     this.componentEnergies = const <double>[],
+    this.generalizedEigenvalues = const <double>[],
+    this.componentMaps = const <List<double>>[],
     this.algorithm = '',
     this.converged,
     this.iterationCount = 0,
@@ -1819,6 +1821,8 @@ class MatrixTransformationData {
   final ImpedanceData? originalImpedanceData;
   final List<String> componentLabels;
   final List<double> componentEnergies;
+  final List<double> generalizedEigenvalues;
+  final List<List<double>> componentMaps;
   final String algorithm;
   final bool? converged;
   final int iterationCount;
@@ -1973,6 +1977,8 @@ class MatrixTransformationData {
         'originalImpedanceData': originalImpedanceData!.toJson(),
       'componentLabels': componentLabels,
       'componentEnergies': componentEnergies,
+      'generalizedEigenvalues': generalizedEigenvalues,
+      'componentMaps': componentMaps,
       'algorithm': algorithm,
       if (converged != null) 'converged': converged,
       'iterationCount': iterationCount,
@@ -2048,6 +2054,12 @@ class MatrixTransformationData {
           (json['componentEnergies'] as List<dynamic>? ?? const <dynamic>[])
               .map((dynamic value) => (value as num).toDouble())
               .toList(growable: false),
+      generalizedEigenvalues:
+          (json['generalizedEigenvalues'] as List<dynamic>? ??
+                  const <dynamic>[])
+              .map((dynamic value) => (value as num).toDouble())
+              .toList(growable: false),
+      componentMaps: matrixFrom('componentMaps'),
       algorithm: json['algorithm']?.toString() ?? '',
       converged: json.containsKey('converged')
           ? json['converged'] == true

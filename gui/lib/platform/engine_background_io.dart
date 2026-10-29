@@ -11,6 +11,8 @@ Future<dynamic> executeBrowserEngine(Map<String, dynamic> request) async {
       return _wavelet(request);
     case 'ica':
       return _fitIca(request);
+    case 'ged':
+      return _fitGed(request);
     case 'applyIca':
       return _applyIca(request);
     case 'bridgeDetection':
@@ -18,6 +20,23 @@ Future<dynamic> executeBrowserEngine(Map<String, dynamic> request) async {
     default:
       return null;
   }
+}
+
+Future<dynamic> _fitGed(Map<String, dynamic> request) async {
+  final List<List<double>> signal = _matrix(request['signal']);
+  final List<List<double>> reference = _matrix(request['reference']);
+  if (signal.isEmpty || reference.isEmpty) return null;
+  final int componentCount = (request['components'] as num?)?.toInt() ?? 0;
+  final double regularization =
+      (request['regularization'] as num?)?.toDouble() ?? 0.01;
+  return Isolate.run(
+    () => native.computeGedNative(
+      signal,
+      reference,
+      componentCount: componentCount,
+      regularization: regularization,
+    ),
+  );
 }
 
 Future<dynamic> _bridgeDetection(Map<String, dynamic> request) async {
