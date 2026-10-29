@@ -18,6 +18,40 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('GED viewer defaults to components and offers topographies', (
+    WidgetTester tester,
+  ) async {
+    final Dataset dataset = _gedDataset();
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: IcaViewer(dataset: dataset, mode: ComponentSpaceViewerMode.ged),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey<String>('ica-component-traces')),
+      findsOneWidget,
+    );
+    expect(find.text('Create Apply ICA node'), findsNothing);
+    expect(find.text('3 components  •  128.0 Hz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('ged-topographies')));
+    await tester.pump();
+
+    expect(find.byType(InterpolatedTopomap), findsNWidgets(3));
+    expect(find.textContaining('λ '), findsNWidgets(3));
+    expect(find.byType(Checkbox), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ICA selection supports preview, reset, and node creation', (
     WidgetTester tester,
   ) async {
@@ -509,6 +543,17 @@ void main() {
     );
   });
 
+  test('visualization routing recognizes GED component artifacts', () {
+    final CanvasLogic logic = CanvasLogic();
+    logic.addNode(EigenvalueDecompositionNodeType());
+    expect(
+      logic.visualizationViewForNodeAndDatasets(logic.nodes.single, <Dataset>[
+        _gedDataset(),
+      ]),
+      'ged',
+    );
+  });
+
   test('ICA viewer only offers datasets with completed ICA output', () {
     final CanvasLogic logic = CanvasLogic();
     final Dataset complete = _icaDataset(id: 'complete');
@@ -634,6 +679,53 @@ Dataset _icaDataset({
     tolerance: 0.0001,
     maxIterations: 200,
     seed: 42,
+  );
+  return dataset;
+}
+
+Dataset _gedDataset() {
+  final Dataset dataset = Dataset('ged-dataset', label: 'GED example');
+  const List<String> sensorLabels = <String>['Fz', 'Cz', 'Pz'];
+  const List<String> componentLabels = <String>['GED 1', 'GED 2', 'GED 3'];
+  dataset.timeSeries = TimeSeriesData(
+    channelSamples: const <List<double>>[
+      <double>[1, 2, 1, 0],
+      <double>[0, 1, 0, -1],
+      <double>[2, 0, -2, 0],
+    ],
+    sampleRate: 128,
+    channelLabels: componentLabels,
+    source: 'synthetic -> GED',
+  );
+  dataset.matrixTransformation = const MatrixTransformationData(
+    matrix: <List<double>>[
+      <double>[1, 0, 0],
+      <double>[0, 1, 0],
+      <double>[0, 0, 1],
+    ],
+    unmixingMatrix: <List<double>>[
+      <double>[1, 0, 0],
+      <double>[0, 1, 0],
+      <double>[0, 0, 1],
+    ],
+    originalChannelLabels: sensorLabels,
+    originalSampleRate: 128,
+    originalChannelCoordinates: <String, ChannelCoordinate>{
+      'Fz': ChannelCoordinate(label: 'Fz', x: 0, y: 0.7, z: 0.7),
+      'Cz': ChannelCoordinate(label: 'Cz', x: 0, y: 0, z: 1),
+      'Pz': ChannelCoordinate(label: 'Pz', x: 0, y: -0.7, z: 0.7),
+    },
+    componentLabels: componentLabels,
+    componentEnergies: <double>[4.2, 1.1, 0.4],
+    generalizedEigenvalues: <double>[4.2, 1.1, 0.4],
+    componentMaps: <List<double>>[
+      <double>[1, 0, -1],
+      <double>[-0.5, 1, -0.5],
+      <double>[0.2, -0.4, 0.2],
+    ],
+    algorithm: 'GED time-domain covariance contrast',
+    numericalRank: 3,
+    fitSampleCount: 512,
   );
   return dataset;
 }

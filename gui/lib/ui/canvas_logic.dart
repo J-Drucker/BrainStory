@@ -5382,6 +5382,11 @@ class CanvasLogic {
       }
     }
     for (final Dataset dataset in datasets) {
+      if (_isGedVisualizationDataset(dataset)) {
+        return 'ged';
+      }
+    }
+    for (final Dataset dataset in datasets) {
       if (_isIcaVisualizationDataset(dataset)) {
         return 'ica';
       }
@@ -5439,6 +5444,9 @@ class CanvasLogic {
     if (node.type is ICANodeType) {
       return 'ica';
     }
+    if (node.type is EigenvalueDecompositionNodeType) {
+      return 'ged';
+    }
     if (node.type is TimeFrequencyNodeType) {
       return 'time_frequency';
     }
@@ -5461,6 +5469,11 @@ class CanvasLogic {
       }
       if (parents.any((NodeModel parent) => parent.type is ICANodeType)) {
         return 'ica';
+      }
+      if (parents.any(
+        (NodeModel parent) => parent.type is EigenvalueDecompositionNodeType,
+      )) {
+        return 'ged';
       }
       if (parents.any((NodeModel parent) => parent.type is PSDNodeType)) {
         return 'psd';
@@ -5506,6 +5519,27 @@ class CanvasLogic {
           index < timeSeries.channelLabels.length &&
           transform.componentLabels[index] == timeSeries.channelLabels[index],
     ).every((bool matches) => matches);
+  }
+
+  bool _isGedVisualizationDataset(Dataset dataset) {
+    final MatrixTransformationData? transform = dataset.matrixTransformation;
+    final TimeSeriesData? timeSeries = dataset.timeSeries;
+    if (transform == null ||
+        timeSeries == null ||
+        !transform.algorithm.toLowerCase().contains('ged') ||
+        transform.componentMaps.isEmpty ||
+        transform.componentCount == 0 ||
+        timeSeries.channelCount != transform.componentCount) {
+      return false;
+    }
+    return transform.componentLabels.isEmpty ||
+        List<bool>.generate(
+          transform.componentLabels.length,
+          (int index) =>
+              index < timeSeries.channelLabels.length &&
+              transform.componentLabels[index] ==
+                  timeSeries.channelLabels[index],
+        ).every((bool matches) => matches);
   }
 
   List<String> processingStepsForNode(String nodeId) {

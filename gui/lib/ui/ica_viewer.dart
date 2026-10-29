@@ -29,17 +29,21 @@ Color icaComponentTraceColor(int index) {
   );
 }
 
+enum ComponentSpaceViewerMode { ica, ged }
+
 class IcaViewer extends StatefulWidget {
   const IcaViewer({
     super.key,
     required this.dataset,
-    required this.onCreateNode,
+    this.onCreateNode,
     this.initialExcludedComponents = const <int>{},
+    this.mode = ComponentSpaceViewerMode.ica,
   });
 
   final Dataset dataset;
-  final Future<void> Function(Set<int> excludedComponents) onCreateNode;
+  final Future<void> Function(Set<int> excludedComponents)? onCreateNode;
   final Set<int> initialExcludedComponents;
+  final ComponentSpaceViewerMode mode;
 
   @override
   State<IcaViewer> createState() => _IcaViewerState();
@@ -68,6 +72,7 @@ class _IcaViewerState extends State<IcaViewer> {
   bool _previewing = false;
   bool _saving = false;
   bool _scaleToposSeparately = true;
+  bool _showGedTopographies = false;
   double _windowSeconds = 10;
   double _verticalScale = 1;
   double _spacing = 1;
@@ -97,6 +102,7 @@ class _IcaViewerState extends State<IcaViewer> {
         ..clear()
         ..addAll(widget.initialExcludedComponents);
       _previewing = false;
+      _showGedTopographies = false;
       _verticalScale = 1;
       _spacing = 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -113,6 +119,7 @@ class _IcaViewerState extends State<IcaViewer> {
   MatrixTransformationData? get _transform =>
       widget.dataset.matrixTransformation;
   TimeSeriesData? get _activations => widget.dataset.timeSeries;
+  bool get _isGed => widget.mode == ComponentSpaceViewerMode.ged;
 
   @override
   Widget build(BuildContext context) {
@@ -121,9 +128,15 @@ class _IcaViewerState extends State<IcaViewer> {
     if (transform == null ||
         activations == null ||
         activations.channels.isEmpty ||
-        transform.mixingMatrix.isEmpty) {
-      return const Center(
-        child: Text('ICA activations or reconstruction metadata are missing.'),
+        (_isGed
+            ? transform.componentMaps.isEmpty
+            : transform.mixingMatrix.isEmpty)) {
+      return Center(
+        child: Text(
+          _isGed
+              ? 'GED component activations or topographies are missing.'
+              : 'ICA activations or reconstruction metadata are missing.',
+        ),
       );
     }
     final int componentCount = math.min(
@@ -131,13 +144,19 @@ class _IcaViewerState extends State<IcaViewer> {
       activations.channelCount,
     );
     if (componentCount == 0) {
-      return const Center(child: Text('No ICA components are available.'));
+      return Center(
+        child: Text(
+          _isGed
+              ? 'No GED components are available.'
+              : 'No ICA components are available.',
+        ),
+      );
     }
-    final bool trustworthy = transform.converged == true;
+    final bool trustworthy = _isGed || transform.converged == true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (!trustworthy)
+        if (!_isGed && !trustworthy)
           Container(
             key: const ValueKey<String>('ica-nonconvergence-warning'),
             margin: const EdgeInsets.only(bottom: 10),
@@ -160,39 +179,46 @@ class _IcaViewerState extends State<IcaViewer> {
         _buildControls(transform, componentCount, trustworthy),
         const SizedBox(height: 10),
         Expanded(
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              if (constraints.maxWidth >= 1050) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      flex: 3,
-                      child: _buildTraceArea(transform, activations),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: math.min(480, constraints.maxWidth * 0.38),
-                      child: _buildComponentGrid(transform, componentCount),
-                    ),
-                  ],
-                );
-              }
-              return Column(
-                children: <Widget>[
-                  Expanded(
-                    flex: 3,
-                    child: _buildTraceArea(transform, activations),
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    flex: 2,
-                    child: _buildComponentGrid(transform, componentCount),
-                  ),
-                ],
-              );
-            },
-          ),
+          child: _isGed
+              ? (_showGedTopographies
+                    ? _buildComponentGrid(transform, componentCount)
+                    : _buildTraceArea(transform, activations))
+              : LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    if (constraints.maxWidth >= 1050) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Expanded(
+                            flex: 3,
+                            child: _buildTraceArea(transform, activations),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: math.min(480, constraints.maxWidth * 0.38),
+                            child: _buildComponentGrid(
+                              transform,
+                              componentCount,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return Column(
+                      children: <Widget>[
+                        Expanded(
+                          flex: 3,
+                          child: _buildTraceArea(transform, activations),
+                        ),
+                        const SizedBox(height: 12),
+                        Expanded(
+                          flex: 2,
+                          child: _buildComponentGrid(transform, componentCount),
+                        ),
+                      ],
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -209,7 +235,7 @@ class _IcaViewerState extends State<IcaViewer> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
         Text(
-          '$componentCount IC  •  ${transform.originalSampleRate.toStringAsFixed(1)} Hz',
+          '$componentCount ${_isGed ? 'component' : 'IC'}${componentCount == 1 ? '' : 's'}  •  ${transform.originalSampleRate.toStringAsFixed(1)} Hz',
           style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w600,
@@ -219,107 +245,138 @@ class _IcaViewerState extends State<IcaViewer> {
         const ViewerControlStripDivider(),
         ViewerChoiceGroup(
           label: 'View:',
-          options: <ViewerChoiceOption>[
-            ViewerChoiceOption(
-              label: 'components',
-              selected: !_previewing,
-              onPressed: () => setState(() => _previewing = false),
-            ),
-            ViewerChoiceOption(
-              key: const ValueKey<String>('ica-preview'),
-              label: 'sensor preview',
-              selected: _previewing,
-              onPressed: () => setState(() => _previewing = true),
-            ),
-          ],
+          options: _isGed
+              ? <ViewerChoiceOption>[
+                  ViewerChoiceOption(
+                    key: const ValueKey<String>('ged-component-traces'),
+                    label: 'components',
+                    selected: !_showGedTopographies,
+                    onPressed: () =>
+                        setState(() => _showGedTopographies = false),
+                  ),
+                  ViewerChoiceOption(
+                    key: const ValueKey<String>('ged-topographies'),
+                    label: 'topographies',
+                    selected: _showGedTopographies,
+                    onPressed: () =>
+                        setState(() => _showGedTopographies = true),
+                  ),
+                ]
+              : <ViewerChoiceOption>[
+                  ViewerChoiceOption(
+                    label: 'components',
+                    selected: !_previewing,
+                    onPressed: () => setState(() => _previewing = false),
+                  ),
+                  ViewerChoiceOption(
+                    key: const ValueKey<String>('ica-preview'),
+                    label: 'sensor preview',
+                    selected: _previewing,
+                    onPressed: () => setState(() => _previewing = true),
+                  ),
+                ],
         ),
         const ViewerControlStripDivider(),
-        FilledButton.icon(
-          key: const ValueKey<String>('ica-create-node'),
-          onPressed: !trustworthy || _excluded.isEmpty || _saving
-              ? null
-              : _createNode,
-          icon: _saving
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.check),
-          label: const Text('Create Apply ICA node'),
-        ),
-        OutlinedButton.icon(
-          key: const ValueKey<String>('ica-reset'),
-          onPressed: () => setState(() {
-            _excluded.clear();
-            _previewing = false;
-            _verticalScale = 1;
-            _spacing = 1;
-            if (_horizontalController.hasClients) {
-              _horizontalController.jumpTo(0);
-            }
-          }),
-          icon: const Icon(Icons.restart_alt),
-          label: const Text('Reset'),
-        ),
-        TextButton(
-          onPressed: () => setState(() {
-            _excluded
-              ..clear()
-              ..addAll(
-                List<int>.generate(componentCount, (int index) => index),
-              );
-          }),
-          child: const Text('Select all'),
-        ),
-        TextButton(
-          onPressed: () => setState(_excluded.clear),
-          child: const Text('Clear'),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          '${_excluded.length} excluded',
-          style: const TextStyle(
-            color: Colors.white70,
-            fontWeight: FontWeight.w600,
+        if (!_isGed)
+          FilledButton.icon(
+            key: const ValueKey<String>('ica-create-node'),
+            onPressed:
+                !trustworthy ||
+                    widget.onCreateNode == null ||
+                    _excluded.isEmpty ||
+                    _saving
+                ? null
+                : _createNode,
+            icon: _saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.check),
+            label: const Text('Create Apply ICA node'),
           ),
-        ),
-        const ViewerControlStripDivider(),
-        ViewerScaleCluster(
-          timeSeconds: _windowSeconds,
-          timeOptionsSeconds: _windowOptions,
-          onTimeSelected: (double value) =>
-              setState(() => _windowSeconds = value),
-          rangeLabel: 'Amplitude',
-          rangeValue: _verticalScale,
-          rangeOptions: _amplitudeOptions,
-          rangeValueText: _scaleFactorText,
-          rangeItemText: _scaleFactorText,
-          onRangeSelected: (double value) =>
-              setState(() => _verticalScale = value),
-          spacingFactor: _spacing,
-          spacingOptions: _spacingOptions,
-          onSpacingSelected: (double value) => setState(() => _spacing = value),
-        ),
-        const ViewerControlStripDivider(),
-        Tooltip(
-          message:
-              'On gives each mean-centered log topography its own symmetric color range.',
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Checkbox(
-                key: const ValueKey<String>('ica-separate-topo-scales'),
-                value: _scaleToposSeparately,
-                onChanged: (bool? value) =>
-                    setState(() => _scaleToposSeparately = value ?? false),
-              ),
-              const Text('Scale each topo separately'),
-            ],
+        if (!_isGed)
+          OutlinedButton.icon(
+            key: const ValueKey<String>('ica-reset'),
+            onPressed: () => setState(() {
+              _excluded.clear();
+              _previewing = false;
+              _verticalScale = 1;
+              _spacing = 1;
+              if (_horizontalController.hasClients) {
+                _horizontalController.jumpTo(0);
+              }
+            }),
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Reset'),
           ),
-        ),
+        if (!_isGed)
+          TextButton(
+            onPressed: () => setState(() {
+              _excluded
+                ..clear()
+                ..addAll(
+                  List<int>.generate(componentCount, (int index) => index),
+                );
+            }),
+            child: const Text('Select all'),
+          ),
+        if (!_isGed)
+          TextButton(
+            onPressed: () => setState(_excluded.clear),
+            child: const Text('Clear'),
+          ),
+        if (!_isGed) const SizedBox(width: 6),
+        if (!_isGed)
+          Text(
+            '${_excluded.length} excluded',
+            style: const TextStyle(
+              color: Colors.white70,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        const ViewerControlStripDivider(),
+        if (!_isGed || !_showGedTopographies)
+          ViewerScaleCluster(
+            timeSeconds: _windowSeconds,
+            timeOptionsSeconds: _windowOptions,
+            onTimeSelected: (double value) =>
+                setState(() => _windowSeconds = value),
+            rangeLabel: 'Amplitude',
+            rangeValue: _verticalScale,
+            rangeOptions: _amplitudeOptions,
+            rangeValueText: _scaleFactorText,
+            rangeItemText: _scaleFactorText,
+            onRangeSelected: (double value) =>
+                setState(() => _verticalScale = value),
+            spacingFactor: _spacing,
+            spacingOptions: _spacingOptions,
+            onSpacingSelected: (double value) =>
+                setState(() => _spacing = value),
+          ),
+        if (_isGed && _showGedTopographies) const ViewerControlStripDivider(),
+        if (_isGed && _showGedTopographies || !_isGed)
+          Tooltip(
+            message:
+                'On gives each mean-centered log topography its own symmetric color range.',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Checkbox(
+                  key: const ValueKey<String>('ica-separate-topo-scales'),
+                  value: _scaleToposSeparately,
+                  onChanged: (bool? value) =>
+                      setState(() => _scaleToposSeparately = value ?? false),
+                ),
+                const Text('Scale each topo separately'),
+              ],
+            ),
+          ),
         Text(
-          '${transform.algorithm}  |  ${transform.iterationCount} iterations  |  tol ${transform.tolerance}',
+          _isGed
+              ? '${transform.algorithm}  |  rank ${transform.numericalRank}  |  ${transform.fitSampleCount} contrast samples'
+              : '${transform.algorithm}  |  ${transform.iterationCount} iterations  |  tol ${transform.tolerance}',
           style: const TextStyle(color: Colors.white54, fontSize: 12),
         ),
       ],
@@ -550,7 +607,7 @@ class _IcaViewerState extends State<IcaViewer> {
   ) {
     final String label = componentIndex < transform.componentLabels.length
         ? transform.componentLabels[componentIndex]
-        : 'IC ${componentIndex + 1}';
+        : '${_isGed ? 'GED' : 'IC'} ${componentIndex + 1}';
     final double? energy = componentIndex < transform.componentEnergies.length
         ? transform.componentEnergies[componentIndex]
         : null;
@@ -579,23 +636,26 @@ class _IcaViewerState extends State<IcaViewer> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Checkbox(
-                  key: ValueKey<String>(
-                    'ica-component-checkbox-$componentIndex',
+                if (!_isGed)
+                  Checkbox(
+                    key: ValueKey<String>(
+                      'ica-component-checkbox-$componentIndex',
+                    ),
+                    value: selected,
+                    onChanged: (bool? value) => setState(() {
+                      value == true
+                          ? _excluded.add(componentIndex)
+                          : _excluded.remove(componentIndex);
+                    }),
                   ),
-                  value: selected,
-                  onChanged: (bool? value) => setState(() {
-                    value == true
-                        ? _excluded.add(componentIndex)
-                        : _excluded.remove(componentIndex);
-                  }),
-                ),
                 Expanded(
                   child: InkWell(
                     key: ValueKey<String>(
                       'ica-component-label-$componentIndex',
                     ),
-                    onTap: () => _toggleComponent(componentIndex),
+                    onTap: _isGed
+                        ? null
+                        : () => _toggleComponent(componentIndex),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
@@ -612,7 +672,9 @@ class _IcaViewerState extends State<IcaViewer> {
                 ),
                 if (energy != null)
                   Text(
-                    '${(energy * 100).toStringAsFixed(1)}%',
+                    _isGed
+                        ? 'λ ${energy.toStringAsPrecision(4)}'
+                        : '${(energy * 100).toStringAsFixed(1)}%',
                     style: const TextStyle(color: Colors.white60, fontSize: 11),
                   ),
               ],
@@ -620,7 +682,7 @@ class _IcaViewerState extends State<IcaViewer> {
             Expanded(
               child: InkWell(
                 key: ValueKey<String>('ica-component-topo-$componentIndex'),
-                onTap: () => _toggleComponent(componentIndex),
+                onTap: _isGed ? null : () => _toggleComponent(componentIndex),
                 child: points.length >= 3
                     ? InterpolatedTopomap(
                         points: points,
@@ -656,7 +718,7 @@ class _IcaViewerState extends State<IcaViewer> {
   Future<void> _createNode() async {
     setState(() => _saving = true);
     try {
-      await widget.onCreateNode(Set<int>.from(_excluded));
+      await widget.onCreateNode?.call(Set<int>.from(_excluded));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -749,6 +811,9 @@ List<TopomapPointValue> _componentTopomapPoints(
   MatrixTransformationData transform,
   int componentIndex,
 ) {
+  final bool usesStoredComponentMaps =
+      componentIndex < transform.componentMaps.length &&
+      transform.componentMaps[componentIndex].isNotEmpty;
   final List<int> channelIndices = <int>[];
   final List<double> rawValues = <double>[];
   for (
@@ -756,18 +821,22 @@ List<TopomapPointValue> _componentTopomapPoints(
     channel < transform.originalChannelLabels.length;
     channel++
   ) {
-    if (channel >= transform.mixingMatrix.length ||
-        componentIndex >= transform.mixingMatrix[channel].length) {
-      continue;
-    }
-    final double value = transform.mixingMatrix[channel][componentIndex];
+    final double? value = usesStoredComponentMaps
+        ? (channel < transform.componentMaps[componentIndex].length
+              ? transform.componentMaps[componentIndex][channel]
+              : null)
+        : (channel < transform.mixingMatrix.length &&
+                  componentIndex < transform.mixingMatrix[channel].length
+              ? transform.mixingMatrix[channel][componentIndex]
+              : null);
+    if (value == null) continue;
     if (!value.isFinite) continue;
     channelIndices.add(channel);
     rawValues.add(value);
   }
-  final List<double> displayValues = meanCenteredIcaTopographyLogValues(
-    rawValues,
-  );
+  final List<double> displayValues = usesStoredComponentMaps
+      ? _meanCenteredValues(rawValues)
+      : meanCenteredIcaTopographyLogValues(rawValues);
   final List<TopomapPointValue> points = <TopomapPointValue>[];
   for (int valueIndex = 0; valueIndex < channelIndices.length; valueIndex++) {
     final int channel = channelIndices[valueIndex];
@@ -787,6 +856,14 @@ List<TopomapPointValue> _componentTopomapPoints(
     );
   }
   return points;
+}
+
+List<double> _meanCenteredValues(List<double> values) {
+  if (values.isEmpty) return const <double>[];
+  final double mean =
+      values.reduce((double left, double right) => left + right) /
+      values.length;
+  return values.map((double value) => value - mean).toList(growable: false);
 }
 
 /// Maps each loading x to sign(x) * ln(1 + 100|x|/max|x|) / ln(101)

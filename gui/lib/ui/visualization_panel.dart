@@ -594,6 +594,16 @@ class _VisualizationChart extends StatelessWidget {
         },
       );
     }
+    if (view == 'ged') {
+      final Dataset activeDataset = datasets.firstWhere(
+        (Dataset dataset) => dataset.id == activeDatasetId,
+        orElse: () => datasets.first,
+      );
+      return IcaViewer(
+        dataset: activeDataset,
+        mode: ComponentSpaceViewerMode.ged,
+      );
+    }
     if (view == 'hypnogram') {
       final Dataset activeDataset = datasets.firstWhere(
         (Dataset dataset) => dataset.id == activeDatasetId,
