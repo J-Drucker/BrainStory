@@ -38,12 +38,14 @@ class IcaViewer extends StatefulWidget {
     this.onCreateNode,
     this.initialExcludedComponents = const <int>{},
     this.mode = ComponentSpaceViewerMode.ica,
+    this.segmentedView,
   });
 
   final Dataset dataset;
   final Future<void> Function(Set<int> excludedComponents)? onCreateNode;
   final Set<int> initialExcludedComponents;
   final ComponentSpaceViewerMode mode;
+  final Widget? segmentedView;
 
   @override
   State<IcaViewer> createState() => _IcaViewerState();
@@ -73,6 +75,7 @@ class _IcaViewerState extends State<IcaViewer> {
   bool _saving = false;
   bool _scaleToposSeparately = true;
   bool _showGedTopographies = false;
+  bool _showGedSegments = false;
   double _windowSeconds = 10;
   double _verticalScale = 1;
   double _spacing = 1;
@@ -103,6 +106,7 @@ class _IcaViewerState extends State<IcaViewer> {
         ..addAll(widget.initialExcludedComponents);
       _previewing = false;
       _showGedTopographies = false;
+      _showGedSegments = false;
       _verticalScale = 1;
       _spacing = 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -180,7 +184,9 @@ class _IcaViewerState extends State<IcaViewer> {
         const SizedBox(height: 10),
         Expanded(
           child: _isGed
-              ? (_showGedTopographies
+              ? (_showGedSegments && widget.segmentedView != null
+                    ? widget.segmentedView!
+                    : _showGedTopographies
                     ? _buildComponentGrid(transform, componentCount)
                     : _buildTraceArea(transform, activations))
               : LayoutBuilder(
@@ -250,16 +256,30 @@ class _IcaViewerState extends State<IcaViewer> {
                   ViewerChoiceOption(
                     key: const ValueKey<String>('ged-component-traces'),
                     label: 'components',
-                    selected: !_showGedTopographies,
-                    onPressed: () =>
-                        setState(() => _showGedTopographies = false),
+                    selected: !_showGedTopographies && !_showGedSegments,
+                    onPressed: () => setState(() {
+                      _showGedTopographies = false;
+                      _showGedSegments = false;
+                    }),
                   ),
+                  if (widget.segmentedView != null)
+                    ViewerChoiceOption(
+                      key: const ValueKey<String>('ged-segments'),
+                      label: 'segments',
+                      selected: _showGedSegments,
+                      onPressed: () => setState(() {
+                        _showGedSegments = true;
+                        _showGedTopographies = false;
+                      }),
+                    ),
                   ViewerChoiceOption(
                     key: const ValueKey<String>('ged-topographies'),
                     label: 'topographies',
                     selected: _showGedTopographies,
-                    onPressed: () =>
-                        setState(() => _showGedTopographies = true),
+                    onPressed: () => setState(() {
+                      _showGedTopographies = true;
+                      _showGedSegments = false;
+                    }),
                   ),
                 ]
               : <ViewerChoiceOption>[
@@ -337,7 +357,7 @@ class _IcaViewerState extends State<IcaViewer> {
             ),
           ),
         const ViewerControlStripDivider(),
-        if (!_isGed || !_showGedTopographies)
+        if (!_isGed || (!_showGedTopographies && !_showGedSegments))
           ViewerScaleCluster(
             timeSeconds: _windowSeconds,
             timeOptionsSeconds: _windowOptions,

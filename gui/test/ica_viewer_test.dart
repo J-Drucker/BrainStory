@@ -30,7 +30,13 @@ void main() {
       MaterialApp(
         theme: ThemeData.dark(),
         home: Scaffold(
-          body: IcaViewer(dataset: dataset, mode: ComponentSpaceViewerMode.ged),
+          body: IcaViewer(
+            dataset: dataset,
+            mode: ComponentSpaceViewerMode.ged,
+            segmentedView: const SizedBox(
+              key: ValueKey<String>('ged-segment-view'),
+            ),
+          ),
         ),
       ),
     );
@@ -42,6 +48,18 @@ void main() {
     );
     expect(find.text('Create Apply ICA node'), findsNothing);
     expect(find.text('3 components  •  128.0 Hz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('ged-segments')));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('ged-segment-view')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('ged-component-traces')),
+    );
+    await tester.pump();
 
     await tester.tap(find.byKey(const ValueKey<String>('ged-topographies')));
     await tester.pump();

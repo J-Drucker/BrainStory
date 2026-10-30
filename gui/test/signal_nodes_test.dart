@@ -4786,6 +4786,13 @@ time,Fz,Cz
             stopSeconds: 2,
             label: 'control',
           ),
+          const SignalSegmentData(
+            startSeconds: 0,
+            stopSeconds: 0.125,
+            label: 'inspection',
+            sourceStartSample: 0,
+            sourceStopSampleExclusive: 32,
+          ),
         ],
       );
 
@@ -4799,7 +4806,33 @@ time,Fz,Cz
     expect(dataset.timeSeries!.channelLabels, <String>['GED 1', 'GED 2']);
     expect(dataset.timeSeries!.markers.single.label, marker.label);
     expect(dataset.timeSeries!.factors.single.name, factor.name);
-    expect(dataset.segmentedTimeSeries, isNull);
+    final SegmentedTimeSeriesData transformedSegments =
+        dataset.segmentedTimeSeries!;
+    expect(transformedSegments.channelLabels, <String>['GED 1', 'GED 2']);
+    expect(transformedSegments.segments, hasLength(3));
+    expect(transformedSegments.segments.first.channelSamples, hasLength(2));
+    expect(
+      transformedSegments.segments.first.channelSamples.first,
+      hasLength(sampleCount),
+    );
+    expect(transformedSegments.sourceTimeSeries, same(dataset.timeSeries));
+    expect(transformedSegments.segments.last.isSourceWindow, isTrue);
+    expect(
+      transformedSegments.channelSamplesForSegment(
+        transformedSegments.segments.last,
+      ),
+      everyElement(hasLength(32)),
+    );
+    expect(
+      EigenvalueDecompositionNodeType().outputs,
+      contains(
+        isA<PortSpec>().having(
+          (PortSpec port) => port.name,
+          'name',
+          'segments',
+        ),
+      ),
+    );
     final MatrixTransformationData transform = dataset.matrixTransformation!;
     expect(transform.matrix, hasLength(2));
     expect(transform.generalizedEigenvalues, hasLength(2));

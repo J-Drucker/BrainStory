@@ -602,6 +602,32 @@ class _VisualizationChart extends StatelessWidget {
       return IcaViewer(
         dataset: activeDataset,
         mode: ComponentSpaceViewerMode.ged,
+        segmentedView: activeDataset.segmentedTimeSeries == null
+            ? null
+            : _SegmentedChart(
+                dataset: activeDataset,
+                params: params,
+                onSaveAverage: () => _saveAverageNode(
+                  context,
+                  dataset: activeDataset,
+                  spectrum: false,
+                ),
+                onPersistChannelEdits:
+                    (Map<String, dynamic> config, bool runAfterSave) async {
+                      final String message = await logic.persistViewerEdits(
+                        viewerNodeId: nodeId,
+                        dataset: activeDataset,
+                        channelEditConfig: config,
+                        runAfterSave: runAfterSave,
+                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(message)));
+                      }
+                      onDataChanged();
+                    },
+              ),
       );
     }
     if (view == 'hypnogram') {

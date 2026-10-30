@@ -826,6 +826,7 @@ class EigenvalueDecompositionNodeType extends NodeType {
   List<PortSpec> get outputs => const <PortSpec>[
     PortSpec(name: 'components', type: PortType.signal),
     PortSpec(name: 'transform', type: PortType.matrixTransformation),
+    PortSpec(name: 'segments', type: PortType.metadata),
   ];
 
   @override
@@ -1032,7 +1033,7 @@ class EigenvalueDecompositionNodeType extends NodeType {
     final String source = timeSeries.source.isEmpty
         ? 'GED time-domain contrast'
         : '${timeSeries.source} -> GED time-domain contrast';
-    dataset.timeSeries = TimeSeriesData(
+    final TimeSeriesData transformedTimeSeries = TimeSeriesData(
       channelSamples: activations,
       sampleRate: timeSeries.sampleRate,
       channelLabels: labels,
@@ -1040,7 +1041,34 @@ class EigenvalueDecompositionNodeType extends NodeType {
       factors: timeSeries.factors,
       source: source,
     );
-    dataset.segmentedTimeSeries = null;
+    dataset.timeSeries = transformedTimeSeries;
+    dataset.segmentedTimeSeries = segmented.copyWith(
+      segments: segmented.segments
+          .map((SignalSegmentData segment) {
+            if (segment.isSourceWindow) return segment;
+            final List<List<double>> segmentChannels = segmented
+                .channelSamplesForSegment(segment);
+            if (segmentChannels.length != channelCount) {
+              throw ArgumentError(
+                'GED segments must match the continuous signal channel count.',
+              );
+            }
+            return segment.copyWith(
+              channelSamples: _applyIcaUnmixing(
+                segmentChannels,
+                result.filters,
+                List<double>.filled(channelCount, 0.0),
+              ),
+              clearSourceWindow: true,
+            );
+          })
+          .toList(growable: false),
+      channelLabels: labels,
+      source: segmented.source.isEmpty
+          ? 'GED time-domain contrast segments'
+          : '${segmented.source} -> GED time-domain contrast',
+      sourceTimeSeries: transformedTimeSeries,
+    );
     dataset.matrixTransformation = MatrixTransformationData(
       matrix: result.filters,
       unmixingMatrix: result.filters,
