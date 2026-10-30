@@ -572,6 +572,7 @@ class _IcaViewerState extends State<IcaViewer> {
     final TopomapValueBounds sharedBounds = _sharedTopomapBounds(
       transform,
       componentCount,
+      robust: _isGed,
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -687,7 +688,9 @@ class _IcaViewerState extends State<IcaViewer> {
                     ? InterpolatedTopomap(
                         points: points,
                         bounds: _scaleToposSeparately
-                            ? _symmetricBounds(points)
+                            ? (_isGed
+                                  ? gedTopographyBounds(points)
+                                  : _symmetricBounds(points))
                             : sharedBounds,
                         scale: TopomapColorScale(
                           colors: const <Color>[
@@ -792,8 +795,16 @@ class _IcaViewerState extends State<IcaViewer> {
 
 TopomapValueBounds _sharedTopomapBounds(
   MatrixTransformationData transform,
-  int componentCount,
-) {
+  int componentCount, {
+  bool robust = false,
+}) {
+  final List<TopomapPointValue> allPoints = <TopomapPointValue>[];
+  if (robust) {
+    for (int component = 0; component < componentCount; component++) {
+      allPoints.addAll(_componentTopomapPoints(transform, component));
+    }
+    return gedTopographyBounds(allPoints);
+  }
   double maximum = 0;
   for (int component = 0; component < componentCount; component++) {
     for (final TopomapPointValue point in _componentTopomapPoints(
@@ -805,6 +816,42 @@ TopomapValueBounds _sharedTopomapBounds(
   }
   if (maximum == 0) maximum = 1;
   return TopomapValueBounds(min: -maximum, max: maximum);
+}
+
+/// Uses winsorized color limits so isolated large sensor weights do not make
+/// the rest of a GED component map appear nearly neutral.
+TopomapValueBounds gedTopographyBounds(List<TopomapPointValue> points) {
+  final List<double> values =
+      points
+          .map((TopomapPointValue point) => point.value)
+          .where((double value) => value.isFinite)
+          .toList(growable: false)
+        ..sort();
+  if (values.isEmpty) {
+    return const TopomapValueBounds(min: -1, max: 1);
+  }
+  final double lower = _percentile(values, 0.10);
+  final double upper = _percentile(values, 0.90);
+  double maximum = math.max(lower.abs(), upper.abs());
+  if (maximum <= 1.0e-12) {
+    maximum = values.fold<double>(
+      0,
+      (double current, double value) => math.max(current, value.abs()),
+    );
+  }
+  if (maximum <= 1.0e-12) maximum = 1;
+  return TopomapValueBounds(min: -maximum, max: maximum);
+}
+
+double _percentile(List<double> sortedValues, double quantile) {
+  if (sortedValues.length == 1) return sortedValues.single;
+  final double position = quantile * (sortedValues.length - 1);
+  final int lowerIndex = position.floor();
+  final int upperIndex = position.ceil();
+  if (lowerIndex == upperIndex) return sortedValues[lowerIndex];
+  final double fraction = position - lowerIndex;
+  return sortedValues[lowerIndex] * (1 - fraction) +
+      sortedValues[upperIndex] * fraction;
 }
 
 List<TopomapPointValue> _componentTopomapPoints(

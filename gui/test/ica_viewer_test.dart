@@ -52,6 +52,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('GED topography bounds use robust symmetric percentiles', () {
+    final List<TopomapPointValue> points = <TopomapPointValue>[
+      for (int index = 0; index < 20; index++)
+        TopomapPointValue(
+          label: 'C$index',
+          coordinate: ChannelCoordinate(
+            label: 'C$index',
+            x: index.toDouble(),
+            y: 0,
+            z: 0,
+          ),
+          value: index == 0
+              ? -100
+              : index == 19
+              ? 100
+              : index - 10.0,
+        ),
+    ];
+
+    final TopomapValueBounds bounds = gedTopographyBounds(points);
+
+    expect(bounds.min, closeTo(-8.1, 1e-9));
+    expect(bounds.max, closeTo(8.1, 1e-9));
+  });
+
   testWidgets('ICA selection supports preview, reset, and node creation', (
     WidgetTester tester,
   ) async {
