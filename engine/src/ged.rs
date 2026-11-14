@@ -55,7 +55,7 @@ pub fn generalized_eigendecomposition(
     if !largest_reference_eigenvalue.is_finite() || largest_reference_eigenvalue <= 0.0 {
         return Err("GED reference covariance is not positive definite.".into());
     }
-    let floor = (largest_reference_eigenvalue * EIGENVALUE_FLOOR_RATIO).max(f64::EPSILON);
+    let floor = (largest_reference_eigenvalue * EIGENVALUE_FLOOR_RATIO).max(f64::MIN_POSITIVE);
     let numerical_rank = reference_eigen
         .eigenvalues
         .iter()
@@ -195,5 +195,24 @@ mod tests {
 
         assert_eq!(result.filters.len(), 1);
         assert!(result.eigenvalues[0].is_finite());
+    }
+
+    #[test]
+    fn changing_voltage_units_preserves_rank_and_contrast() {
+        let signal = vec![vec![1.0, 2.0, 3.0, 4.0], vec![4.0, 2.0, 1.0, 3.0]];
+        let reference = vec![vec![1.0, 3.0, 2.0, 4.0], vec![2.0, 1.0, 4.0, 3.0]];
+        let original = generalized_eigendecomposition(&signal, &reference, 0, 0.01).unwrap();
+        let scaled = |channels: &[Vec<f64>]| {
+            channels
+                .iter()
+                .map(|row| row.iter().map(|value| value * 1e-9).collect())
+                .collect::<Vec<Vec<f64>>>()
+        };
+        let converted =
+            generalized_eigendecomposition(&scaled(&signal), &scaled(&reference), 0, 0.01).unwrap();
+        assert_eq!(original.numerical_rank, converted.numerical_rank);
+        for (a, b) in original.eigenvalues.iter().zip(&converted.eigenvalues) {
+            assert!((a - b).abs() < 1e-9);
+        }
     }
 }

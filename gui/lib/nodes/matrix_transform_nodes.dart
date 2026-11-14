@@ -1041,11 +1041,13 @@ class EigenvalueDecompositionNodeType extends NodeType {
       factors: timeSeries.factors,
       source: source,
     );
-    dataset.timeSeries = transformedTimeSeries;
-    dataset.segmentedTimeSeries = segmented.copyWith(
+    final SegmentedTimeSeriesData transformedSegments = segmented.copyWith(
       segments: segmented.segments
           .map((SignalSegmentData segment) {
-            if (segment.isSourceWindow) return segment;
+            if (segment.isSourceWindow &&
+                identical(segmented.sourceTimeSeries, timeSeries)) {
+              return segment;
+            }
             final List<List<double>> segmentChannels = segmented
                 .channelSamplesForSegment(segment);
             if (segmentChannels.length != channelCount) {
@@ -1069,6 +1071,8 @@ class EigenvalueDecompositionNodeType extends NodeType {
           : '${segmented.source} -> GED time-domain contrast',
       sourceTimeSeries: transformedTimeSeries,
     );
+    dataset.timeSeries = transformedTimeSeries;
+    dataset.segmentedTimeSeries = transformedSegments;
     dataset.matrixTransformation = MatrixTransformationData(
       matrix: result.filters,
       unmixingMatrix: result.filters,

@@ -24,7 +24,12 @@ pub extern "C" fn brainstory_ged(
     component_count: usize,
     regularization: f64,
 ) -> *mut c_char {
-    let result = if signal_ptr.is_null() || reference_ptr.is_null() {
+    let result = if channel_count < 2 || signal_sample_count == 0 || reference_sample_count == 0 {
+        Err(
+            "GED requires nonempty signal and reference data with at least two channels."
+                .to_string(),
+        )
+    } else if signal_ptr.is_null() || reference_ptr.is_null() {
         Err("GED did not receive signal and reference buffers.".to_string())
     } else if let (Some(signal_value_count), Some(reference_value_count)) = (
         channel_count.checked_mul(signal_sample_count),
@@ -61,7 +66,9 @@ pub extern "C" fn brainstory_bridge_detection(
     interval_seconds: f64,
     coordinates_ptr: *const f64,
 ) -> *mut c_char {
-    let result = if samples_ptr.is_null() {
+    let result = if sample_count == 0 || channel_count < 2 {
+        Err("Bridge detection requires nonempty data with at least two channels.".to_string())
+    } else if samples_ptr.is_null() {
         Err("Bridge detection did not receive a sample buffer.".to_string())
     } else if let Some(value_count) = channel_count.checked_mul(sample_count) {
         let samples = unsafe { slice::from_raw_parts(samples_ptr, value_count) };
@@ -417,6 +424,17 @@ pub extern "C" fn brainstory_segment_mean_sd(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ged_rejects_empty_dimensions_without_panicking() {
+        let sample = [1.0];
+        let pointer = super::brainstory_ged(sample.as_ptr(), 0, sample.as_ptr(), 1, 2, 1, 0.01);
+        let json = unsafe { std::ffi::CStr::from_ptr(pointer) }
+            .to_string_lossy()
+            .into_owned();
+        brainstory_engine_free_string(pointer);
+        let response: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(response["ok"], false);
+    }
     use super::{
         brainstory_apply_ica, brainstory_bandpass_filter, brainstory_bridge_detection,
         brainstory_fast_ica, brainstory_fast_ica_fit, brainstory_gaussian_mixture,

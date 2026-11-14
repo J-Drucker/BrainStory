@@ -4796,6 +4796,12 @@ time,Fz,Cz
         ],
       );
 
+    dataset.segmentedTimeSeries = dataset.segmentedTimeSeries!.copyWith(
+      sourceTimeSeries: dataset.timeSeries,
+    );
+    final TimeSeriesData originalSeries = dataset.timeSeries!;
+    final SegmentedTimeSeriesData originalSegments =
+        dataset.segmentedTimeSeries!;
     await EigenvalueDecompositionNodeType().run(dataset, <String, dynamic>{
       'signalConditions': <String>['target'],
       'referenceConditions': <String>['control'],
@@ -4850,6 +4856,55 @@ time,Fz,Cz
     );
     expect(restored.generalizedEigenvalues, transform.generalizedEigenvalues);
     expect(restored.componentMaps, transform.componentMaps);
+
+    final TimeSeriesData alternateSource = originalSeries.copyWith(
+      channelSamples: originalSeries.channels
+          .map((row) => row.map((value) => value * 2).toList())
+          .toList(),
+    );
+    final Dataset alternate = Dataset('alternate')
+      ..timeSeries = originalSeries
+      ..segmentedTimeSeries = originalSegments.copyWith(
+        sourceTimeSeries: alternateSource,
+      );
+    final params = <String, dynamic>{
+      'signalConditions': <String>['target'],
+      'referenceConditions': <String>['control'],
+      'componentCount': 2,
+      'regularization': 0.01,
+    };
+    await EigenvalueDecompositionNodeType().run(alternate, params);
+    final inspection = alternate.segmentedTimeSeries!.segments.last;
+    expect(inspection.isSourceWindow, isFalse);
+    for (int i = 0; i < 32; i++) {
+      expect(
+        inspection.channelSamples.first[i],
+        closeTo(alternate.timeSeries!.channels.first[i] * 2, 1e-9),
+      );
+    }
+
+    final invalidSegments = originalSegments.copyWith(
+      segments: [
+        ...originalSegments.segments,
+        const SignalSegmentData(
+          channelSamples: [
+            [1.0],
+          ],
+          startSeconds: 0,
+          stopSeconds: 1,
+          label: 'invalid',
+        ),
+      ],
+    );
+    final Dataset invalid = Dataset('invalid')
+      ..timeSeries = originalSeries
+      ..segmentedTimeSeries = invalidSegments;
+    await expectLater(
+      EigenvalueDecompositionNodeType().run(invalid, params),
+      throwsArgumentError,
+    );
+    expect(invalid.timeSeries, same(originalSeries));
+    expect(invalid.segmentedTimeSeries, same(invalidSegments));
   });
 
   test('Resample node reports execution chunks by channel', () async {

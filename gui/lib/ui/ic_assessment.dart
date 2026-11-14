@@ -22,7 +22,10 @@ class IcAssessmentData {
 
 IcAssessmentData assessIc((List<double>, double) input) {
   final (samples, rate) = input;
-  if (samples.isEmpty || rate <= 0 || samples.any((v) => !v.isFinite)) {
+  if (samples.isEmpty ||
+      !rate.isFinite ||
+      rate <= 0 ||
+      samples.any((v) => !v.isFinite)) {
     throw ArgumentError(
       'Finite component samples and a positive sample rate are required.',
     );
@@ -199,7 +202,7 @@ class _IcAssessmentState extends State<IcAssessment> {
   @override
   void didUpdateWidget(covariant IcAssessment old) {
     super.didUpdateWidget(old);
-    if (old.channels != widget.channels) {
+    if (old.channels != widget.channels || old.rate != widget.rate) {
       index = 0;
       _load();
     }

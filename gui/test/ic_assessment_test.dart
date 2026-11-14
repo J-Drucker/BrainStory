@@ -3,6 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:brainstory_gui/ui/ic_assessment.dart';
 
 void main() {
+  test('invalid sample rates fail promptly instead of hanging', () {
+    for (final rate in [double.infinity, double.nan, 0.0, -1.0]) {
+      expect(() => assessIc(([1.0, 2.0], rate)), throwsArgumentError);
+    }
+  });
   test('activity FFT spans at least a second at non-power-of-two rates', () {
     final samples = List.generate(
       3000,
