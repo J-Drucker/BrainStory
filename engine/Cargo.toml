@@ -7,6 +7,10 @@ description = "Real-time neural dataflow engine for EEG and biosignal pipelines"
 authors = ["Jonathan Drucker <jondrucker86@gmail.com>"]
 license = "MIT OR Apache-2.0"
 
+[[bin]]
+name = "brainstory-coherence"
+path = "src/bin/coherence.rs"
+
 [lib]
 name = "brainstory_engine"
 crate-type = ["cdylib", "rlib"]

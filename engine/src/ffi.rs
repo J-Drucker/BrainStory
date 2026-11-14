@@ -14,6 +14,26 @@ use serde_json::json;
 pub const STATUS_OK: i32 = 0;
 pub const STATUS_INVALID_ARGUMENT: i32 = 1;
 
+/// UTF-8 JSON request; release the response with brainstory_engine_free_string.
+#[no_mangle]
+pub extern "C" fn brainstory_coherence(request: *const c_char) -> *mut c_char {
+    let result = if request.is_null() {
+        Err("Missing coherence request.".into())
+    } else {
+        unsafe { std::ffi::CStr::from_ptr(request) }
+            .to_str()
+            .map_err(|e| e.to_string())
+            .and_then(crate::coherence::execute_json)
+    };
+    let payload = match result {
+        Ok(result) => json!({"ok":true,"result":result}),
+        Err(error) => json!({"ok":false,"error":error}),
+    };
+    CString::new(payload.to_string())
+        .expect("JSON cannot contain NUL bytes")
+        .into_raw()
+}
+
 #[no_mangle]
 pub extern "C" fn brainstory_ged(
     signal_ptr: *const f64,

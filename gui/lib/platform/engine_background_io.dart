@@ -5,6 +5,9 @@ import 'brainstory_engine_io.dart' as native;
 
 Future<dynamic> executeBrowserEngine(Map<String, dynamic> request) async {
   switch (request['operation']) {
+    case 'offlineCoherence':
+      final payload = Map<String, dynamic>.from(request['request'] as Map);
+      return Isolate.run(() => native.executeCoherenceRequestNative(payload));
     case 'gaussianMixture':
       return _gaussianMixture(request);
     case 'wavelet':

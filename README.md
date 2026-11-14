@@ -8,6 +8,7 @@ A high-performance, modular neural dataflow engine for real-time and offline bra
 - Real-time + batch modes
 - Extensible node system
 - [Python code nodes](docs/code_nodes.md): embedded code, local projects or Git repositories with a selectable interpreter and typed artifact exchange
+- [Offline coherence](docs/offline_coherence.md): Rust multitaper coherent-network analysis with paper-like defaults and optional specparam peak frequencies
 - GUI and scripting APIs (coming soon)
 
 ### Tech Stack

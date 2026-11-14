@@ -5,6 +5,51 @@ import 'dart:typed_data';
 
 import 'brainstory_engine_model.dart';
 
+typedef _CoherenceNative =
+    ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Uint8>);
+typedef _CoherenceDart =
+    ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Uint8>);
+
+/// Headless offline analysis/comparison. Errors propagate to the caller.
+Map<String, dynamic> executeCoherenceRequestNative(
+  Map<String, dynamic> request,
+) {
+  final call = _engineLibrary.coherence;
+  if (call == null || _nativeMemory.unavailable) {
+    throw StateError(
+      'Offline coherence requires an updated native BrainStory engine.',
+    );
+  }
+  final bytes = utf8.encode(jsonEncode(request));
+  final input = _nativeMemory.callocBytes(bytes.length + 1);
+  if (input == ffi.nullptr) {
+    throw StateError('Cannot allocate coherence request.');
+  }
+  try {
+    input.asTypedList(bytes.length).setAll(0, bytes);
+    final output = call(input);
+    if (output == ffi.nullptr) {
+      throw StateError('No coherence response.');
+    }
+    try {
+      int length = 0;
+      while (output[length] != 0) {
+        length++;
+      }
+      final envelope =
+          jsonDecode(utf8.decode(output.asTypedList(length))) as Map;
+      if (envelope['ok'] != true) {
+        throw StateError(envelope['error'].toString());
+      }
+      return Map<String, dynamic>.from(envelope['result'] as Map);
+    } finally {
+      _engineLibrary.freeString(output);
+    }
+  } finally {
+    _nativeMemory.free(input.cast<ffi.Void>());
+  }
+}
+
 typedef _BridgeDetectionNative =
     ffi.Pointer<ffi.Uint8> Function(
       ffi.Pointer<ffi.Double> samples,
@@ -950,6 +995,18 @@ class _BrainstoryEngineLibrary {
     if (library == null) return null;
     try {
       return library.lookupFunction<_GedNative, _GedDart>('brainstory_ged');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _CoherenceDart? get coherence {
+    final library = _library;
+    if (library == null) return null;
+    try {
+      return library.lookupFunction<_CoherenceNative, _CoherenceDart>(
+        'brainstory_coherence',
+      );
     } catch (_) {
       return null;
     }

@@ -1,0 +1,2 @@
+# Optional: needed only for frequency.kind=specparam, not fixed frequencies.
+specparam==2.0.0rc7
