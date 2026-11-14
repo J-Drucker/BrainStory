@@ -10,6 +10,7 @@ import '../nodes/channel_coordinates_node.dart';
 import 'raw_signal_browser.dart';
 import 'topomap_view.dart';
 import 'viewer_chrome.dart';
+import 'ic_assessment.dart';
 
 String _scaleFactorText(double value) {
   return '${value.toStringAsFixed(value < 1 ? 2 : 0)}x';
@@ -72,6 +73,7 @@ class _IcaViewerState extends State<IcaViewer> {
   ];
   final Set<int> _excluded = <int>{};
   bool _previewing = false;
+  bool _assessing = false;
   bool _saving = false;
   bool _scaleToposSeparately = true;
   bool _showGedTopographies = false;
@@ -183,7 +185,33 @@ class _IcaViewerState extends State<IcaViewer> {
         _buildControls(transform, componentCount, trustworthy),
         const SizedBox(height: 10),
         Expanded(
-          child: _isGed
+          child: !_isGed && _assessing
+              ? IcAssessment(
+                  channels: activations.channels,
+                  labels: transform.componentLabels,
+                  rate: activations.sampleRate,
+                  topographyBuilder: (int index) {
+                    final points = _componentTopomapPoints(transform, index);
+                    if (points.length < 3) {
+                      return const Center(
+                        child: Text('Coordinates unavailable'),
+                      );
+                    }
+                    return InterpolatedTopomap(
+                      points: points,
+                      bounds: _symmetricBounds(points),
+                      scale: TopomapColorScale(
+                        colors: <Color>[
+                          Color(0xFF26B9F0),
+                          Color(0xFF929499),
+                          Color(0xFFF45B48),
+                        ],
+                      ),
+                      showLabels: false,
+                    );
+                  },
+                )
+              : _isGed
               ? (_showGedSegments && widget.segmentedView != null
                     ? widget.segmentedView!
                     : _showGedTopographies
@@ -285,14 +313,25 @@ class _IcaViewerState extends State<IcaViewer> {
               : <ViewerChoiceOption>[
                   ViewerChoiceOption(
                     label: 'components',
-                    selected: !_previewing,
-                    onPressed: () => setState(() => _previewing = false),
+                    selected: !_previewing && !_assessing,
+                    onPressed: () => setState(() {
+                      _previewing = false;
+                      _assessing = false;
+                    }),
+                  ),
+                  ViewerChoiceOption(
+                    label: 'assessment',
+                    selected: _assessing,
+                    onPressed: () => setState(() => _assessing = true),
                   ),
                   ViewerChoiceOption(
                     key: const ValueKey<String>('ica-preview'),
                     label: 'sensor preview',
                     selected: _previewing,
-                    onPressed: () => setState(() => _previewing = true),
+                    onPressed: () => setState(() {
+                      _previewing = true;
+                      _assessing = false;
+                    }),
                   ),
                 ],
         ),
@@ -714,9 +753,9 @@ class _IcaViewerState extends State<IcaViewer> {
                             : sharedBounds,
                         scale: TopomapColorScale(
                           colors: const <Color>[
-                            Color(0xFF6596AD),
+                            Color(0xFF26B9F0),
                             Color(0xFF929499),
-                            Color(0xFFC77E73),
+                            Color(0xFFF45B48),
                           ],
                         ),
                         showLabels: false,

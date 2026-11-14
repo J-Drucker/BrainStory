@@ -211,9 +211,9 @@ void main() {
       find.byType(InterpolatedTopomap).first,
     );
     expect(topomap.scale.palette, const <Color>[
-      Color(0xFF6596AD),
+      Color(0xFF26B9F0),
       Color(0xFF929499),
-      Color(0xFFC77E73),
+      Color(0xFFF45B48),
     ]);
     expect(
       tester
