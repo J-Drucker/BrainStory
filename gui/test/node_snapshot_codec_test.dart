@@ -72,6 +72,29 @@ void main() {
           await loadNodeSnapshotJson(nodeId: nodeId, datasetId: datasetId),
           payload,
         );
+        const String replacement = '{"values":[42]}';
+        expect(
+          await saveNodeSnapshotJson(
+            nodeId: nodeId,
+            datasetId: datasetId,
+            jsonPayload: replacement,
+          ),
+          path,
+        );
+        expect(
+          await loadNodeSnapshotJson(nodeId: nodeId, datasetId: datasetId),
+          replacement,
+        );
+        expect(
+          await File(path).parent
+              .list()
+              .where(
+                (entry) =>
+                    entry is Directory && entry.path.contains('.snapshot-'),
+              )
+              .toList(),
+          isEmpty,
+        );
       } finally {
         await deleteNodeSnapshotFromDisk(nodeId: nodeId, datasetId: datasetId);
       }

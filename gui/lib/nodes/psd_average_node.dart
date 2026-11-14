@@ -94,6 +94,7 @@ class PSDAverageNodeType extends NodeType {
           : averagedChannelPowers,
       channelSegmentPowers: spectrum.channelSegmentPowers,
       channelLabels: spectrum.channelLabels,
+      segments: spectrum.segments,
       segmentCount: validSegmentPowers.length,
       source: spectrum.source,
     );

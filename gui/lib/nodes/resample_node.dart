@@ -196,7 +196,15 @@ List<double> resampleSignal(
   required String method,
   bool antiAlias = true,
 }) {
-  if (input.isEmpty || sourceSampleRate <= 0 || targetSampleRate <= 0) {
+  if (!sourceSampleRate.isFinite ||
+      sourceSampleRate <= 0 ||
+      !targetSampleRate.isFinite ||
+      targetSampleRate <= 0) {
+    throw ArgumentError(
+      'Source and target sample rates must be finite and positive.',
+    );
+  }
+  if (input.isEmpty) {
     return List<double>.from(input);
   }
 

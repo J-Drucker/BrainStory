@@ -45,7 +45,9 @@ Uint8List? findBrowserSourceFile(String path) {
 
 String _normalizeBrowserPath(String path) {
   final String normalized = path.trim().replaceAll('\\', '/');
-  return normalized.replaceAll(RegExp('/+'), '/');
+  return Uri(
+    path: normalized.replaceAll(RegExp('/+'), '/'),
+  ).normalizePath().path;
 }
 
 String? _browserSelectionRoot(String path) {

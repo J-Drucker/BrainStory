@@ -17,7 +17,18 @@ Future<String> saveNodeSnapshotJson({
   final List<int> compressed = await Isolate.run(
     () => gzip.encode(utf8.encode(jsonPayload)),
   );
-  await file.writeAsBytes(compressed, flush: true);
+  // Stage beside the destination so replacement stays on the same filesystem.
+  // A failed write must not truncate the last valid artifact snapshot.
+  final Directory staging = await file.parent.createTemp('.snapshot-');
+  try {
+    final File temporary = File(
+      _joinPath(<String>[staging.path, 'snapshot.gz']),
+    );
+    await temporary.writeAsBytes(compressed, flush: true);
+    await temporary.rename(file.path);
+  } finally {
+    await staging.delete(recursive: true);
+  }
   final File legacy = _snapshotFile(nodeId: nodeId, datasetId: datasetId);
   if (await legacy.exists()) {
     await legacy.delete();

@@ -287,7 +287,8 @@ int _bestShiftSamples({
       }
       score += reference[index] * target[targetIndex];
     }
-    if (score > bestScore) {
+    if (score > bestScore ||
+        (score == bestScore && shift.abs() < bestShift.abs())) {
       bestScore = score;
       bestShift = shift;
     }
