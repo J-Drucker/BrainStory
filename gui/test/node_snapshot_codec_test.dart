@@ -4,8 +4,82 @@ import 'dart:io';
 import 'package:brainstory_gui/platform/node_snapshot_codec.dart';
 import 'package:brainstory_gui/platform/node_snapshot_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:brainstory_gui/model/dataset.dart';
+import 'package:brainstory_gui/model/dataset_state.dart';
+import 'package:brainstory_gui/nodes/import_node.dart';
+import 'package:brainstory_gui/ui/canvas_logic.dart';
 
 void main() {
+  testWidgets('stale nodes never offer old disk output instead of running', (
+    tester,
+  ) async {
+    final logic = CanvasLogic();
+    final dataset = Dataset('stale-cache-dataset');
+    logic.datasets[dataset.id] = dataset;
+    logic.addNode(ImportNodeType());
+    final node = logic.nodes.single;
+    node.datasetStates[dataset.id] = DatasetState.stale;
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await saveNodeSnapshotJson(
+        nodeId: node.id,
+        datasetId: dataset.id,
+        jsonPayload: '{"datasetLabel":"old output"}',
+      );
+      try {
+        final loaded = await logic.promptLoadFromDiskInsteadOfRun(
+          context: context,
+          node: node,
+          datasetIds: {dataset.id},
+          update: () {},
+        );
+        expect(loaded, isFalse);
+        expect(node.datasetStates[dataset.id], DatasetState.stale);
+      } finally {
+        await deleteNodeSnapshotFromDisk(
+          nodeId: node.id,
+          datasetId: dataset.id,
+        );
+      }
+    });
+    expect(find.text('Load from disk instead?'), findsNothing);
+  });
+  test(
+    'artifact-only snapshots encode and decode without continuous data',
+    () async {
+      final payload = <String, dynamic>{
+        'datasetLabel': 'spectra only',
+        'spectrum': <String, dynamic>{
+          'frequencies': [1.0, 2.0],
+          'power': [3.0, 4.0],
+          'segmentPowers': List.generate(10000, (_) => [3.0, 4.0]),
+          'segments': <dynamic>[],
+        },
+      };
+      final decoded = await decodeNodeSnapshotJson(
+        await encodeNodeSnapshotJson(payload),
+      );
+      expect(decoded.timeSeries, isNull);
+      expect(decoded.datasetLabel, 'spectra only');
+      expect(decoded.spectrum!.segmentPowers, hasLength(10000));
+      expect(decoded.spectrum!.power, [3.0, 4.0]);
+    },
+  );
+
+  test('malformed snapshot decoding reports an error', () async {
+    await expectLater(decodeNodeSnapshotJson('{broken'), throwsFormatException);
+  });
   test(
     'large time-series snapshots encode in a compatible JSON shape',
     () async {

@@ -9086,6 +9086,8 @@ class CanvasLogic {
       return false;
     }
     for (final Dataset dataset in _datasetsForAction(datasetIds)) {
+      // A cached result does not satisfy a run after its inputs changed.
+      if (node.datasetStates[dataset.id] == DatasetState.stale) continue;
       final bool inRam =
           _nodeRamSnapshots[node.id]?.containsKey(dataset.id) == true;
       if (inRam) {
@@ -9253,14 +9255,11 @@ class CanvasLogic {
       if (jsonPayload == null || jsonPayload.trim().isEmpty) {
         continue;
       }
-      final Map<String, dynamic> decoded = Map<String, dynamic>.from(
-        jsonDecode(jsonPayload) as Map,
-      );
       final DatasetArtifactSnapshot snapshot =
           await _applyStoredSnapshotMetadata(
             node.id,
             dataset.id,
-            DatasetArtifactSnapshot.fromJson(decoded),
+            await decodeNodeSnapshotJson(jsonPayload),
           );
       if (snapshot.isEmpty) {
         continue;
@@ -9273,7 +9272,9 @@ class CanvasLogic {
           .putIfAbsent(node.id, () => <String>{})
           .add(dataset.id);
       snapshot.applyToDataset(dataset);
-      node.datasetStates[dataset.id] = DatasetState.done;
+      if (node.datasetStates[dataset.id] != DatasetState.stale) {
+        node.datasetStates[dataset.id] = DatasetState.done;
+      }
       _markImmediateChildrenStale(node.id, dataset.id);
       loadedCount++;
     }
@@ -9901,8 +9902,8 @@ class CanvasLogic {
     final String? embeddedJson =
         _embeddedProjectSnapshotJson[nodeId]?[datasetId];
     if (embeddedJson != null && embeddedJson.trim().isNotEmpty) {
-      final DatasetArtifactSnapshot snapshot = DatasetArtifactSnapshot.fromJson(
-        Map<String, dynamic>.from(jsonDecode(embeddedJson) as Map),
+      final DatasetArtifactSnapshot snapshot = await decodeNodeSnapshotJson(
+        embeddedJson,
       );
       if (!snapshot.isEmpty) {
         _nodeRamSnapshots.putIfAbsent(
@@ -9921,13 +9922,10 @@ class CanvasLogic {
       return null;
     }
 
-    final Map<String, dynamic> decoded = Map<String, dynamic>.from(
-      jsonDecode(jsonPayload) as Map,
-    );
     final DatasetArtifactSnapshot snapshot = await _applyStoredSnapshotMetadata(
       nodeId,
       datasetId,
-      DatasetArtifactSnapshot.fromJson(decoded),
+      await decodeNodeSnapshotJson(jsonPayload),
     );
     if (snapshot.isEmpty) {
       return null;

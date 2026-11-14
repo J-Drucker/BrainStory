@@ -1,6 +1,14 @@
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
+import '../model/dataset_artifact_snapshot.dart';
+
+Future<DatasetArtifactSnapshot> decodeNodeSnapshotJson(String payload) =>
+    Isolate.run(
+      () => DatasetArtifactSnapshot.fromJson(
+        Map<String, dynamic>.from(jsonDecode(payload) as Map),
+      ),
+    );
 
 const int _backgroundEncodingThreshold = 16384;
 
@@ -12,7 +20,7 @@ Future<String> encodeNodeSnapshotJson(Map<String, dynamic> snapshot) async {
       ? Map<String, dynamic>.from(snapshot['timeSeries'] as Map)
       : null;
   if (sourceTimeSeries == null) {
-    return jsonEncode(snapshot);
+    return Isolate.run(() => jsonEncode(snapshot));
   }
   final List<List<double>> channels = _matrix(
     sourceTimeSeries['channelSamples'],
@@ -25,7 +33,8 @@ Future<String> encodeNodeSnapshotJson(Map<String, dynamic> snapshot) async {
       ) +
       samples.length;
   if (valueCount < _backgroundEncodingThreshold) {
-    return jsonEncode(snapshot);
+    // Other artifacts can dwarf the continuous signal (notably wavelets).
+    return Isolate.run(() => jsonEncode(snapshot));
   }
 
   final Float64List values = Float64List(valueCount);
