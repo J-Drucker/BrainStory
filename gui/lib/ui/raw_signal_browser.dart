@@ -12,6 +12,7 @@ import '../nodes/add_remove_markers_node.dart';
 import '../nodes/bandpass_node.dart';
 import '../nodes/channel_marker_edit_config_editor.dart';
 import '../nodes/edit_channels_node.dart';
+import '../nodes/channel_coordinates_node.dart';
 import '../nodes/interactive_artifact_detection_node.dart';
 import 'artifact_template_preview.dart';
 import 'channel_positions_dialog.dart';
@@ -111,6 +112,7 @@ class _ViewerDraftSnapshot {
     this.artifactTemplates,
     this.persistedFingerprint,
     this.savedChangesSummary,
+    this.topoCoordinates,
   });
 
   final bool unsaved;
@@ -123,6 +125,7 @@ class _ViewerDraftSnapshot {
   final List<Map<String, dynamic>>? artifactTemplates;
   final String? persistedFingerprint;
   final _SavedChangesSummary? savedChangesSummary;
+  final Map<String, ChannelCoordinate>? topoCoordinates;
 }
 
 class _RawSignalBrowserState extends State<RawSignalBrowser> {
@@ -154,6 +157,8 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
   List<List<double>>? _filteredChannels;
   List<Map<String, dynamic>>? _draftMarkers;
   Map<String, dynamic>? _draftChannelEditConfig;
+  Map<String, ChannelCoordinate>? _draftTopoCoordinates;
+  int _coordinatePreviewRevision = 0;
   Object? _markerCacheKey;
   List<TimeMarker>? _cachedMarkers;
   Object? _colorCacheKey;
@@ -222,11 +227,14 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
       artifactTemplates: _draftArtifactTemplates,
       persistedFingerprint: _lastPersistedDraftFingerprint,
       savedChangesSummary: _savedChangesSummary,
+      topoCoordinates: _draftTopoCoordinates,
     );
   }
 
   void _restoreDraft(String identity) {
+    _coordinatePreviewRevision++;
     final _ViewerDraftSnapshot? draft = _draftsByViewIdentity[identity];
+    _draftTopoCoordinates = draft?.topoCoordinates;
     _draftMarkers = draft?.markers;
     _draftMarkerEditOperations = draft?.markerEditOperations;
     _draftMarkerOriginalMarkers = draft?.markerOriginalMarkers;
@@ -964,7 +972,11 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
                       _InteractiveArtifactReviewTable(
                         labelChoices: InteractiveArtifactDetectionNodeType
                             .supportedLabels,
-                        timeSeries: widget.dataset.timeSeries,
+                        timeSeries: _draftTopoCoordinates == null
+                            ? widget.dataset.timeSeries
+                            : widget.dataset.timeSeries?.copyWith(
+                                channelCoordinates: _draftTopoCoordinates,
+                              ),
                         pixelsPerSecond: pixelsPerSecond,
                         exemplarsExpanded:
                             (widget.params['artifact_exemplars_expanded']
@@ -1535,10 +1547,33 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
                         icon: const Icon(Icons.public, size: 18),
                         label: const Text('Channel positions'),
                       ),
-                      onChannelConfigChanged: (Map<String, dynamic> config) {
+                      onChannelConfigChanged: (Map<String, dynamic> config) async {
+                        final int revision = ++_coordinatePreviewRevision;
+                        final original = widget.dataset.timeSeries;
                         setState(() {
                           _draftChannelEditConfig = config;
                         });
+                        if (original == null) return;
+                        var preview = original;
+                        if (config['coordinateImportMode'] ==
+                            EditChannelsNodeType.coordinateImportStandard) {
+                          preview =
+                              await EditChannelsNodeType.applyConfiguredCoordinates(
+                                preview,
+                              );
+                        }
+                        preview = EditChannelsNodeType.applyCustomCoordinates(
+                          preview,
+                          config,
+                        );
+                        if (!mounted ||
+                            revision != _coordinatePreviewRevision) {
+                          return;
+                        }
+                        setState(
+                          () => _draftTopoCoordinates =
+                              preview.channelCoordinates,
+                        );
                       },
                       onMarkerOperationsChanged:
                           (Map<String, dynamic> operations) {
@@ -2215,6 +2250,8 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
       _draftMarkerEditOperations = null;
       _draftMarkerOriginalMarkers = null;
       _draftChannelEditConfig = null;
+      _draftTopoCoordinates = null;
+      _coordinatePreviewRevision++;
       _draftArtifactExemplars = null;
       _draftArtifactCandidates = null;
       _draftArtifactTemplates = null;
@@ -4845,7 +4882,11 @@ List<TopomapPointValue> _artifactInstanceTopomap(
     index++
   ) {
     final String label = timeSeries.channelLabels[index];
-    final ChannelCoordinate? coordinate = timeSeries.channelCoordinates[label];
+    final ChannelCoordinate? coordinate =
+        ChannelCoordinatesNodeType.coordinateForChannelLabel(
+          timeSeries.channelCoordinates,
+          label,
+        );
     if (coordinate == null) continue;
     points.add(
       TopomapPointValue(
