@@ -73,6 +73,8 @@ class _IcaViewerState extends State<IcaViewer> {
   ];
   final Set<int> _excluded = <int>{};
   bool _previewing = false;
+  List<List<double>>? _sensorPreview;
+  bool _preparingPreview = false;
   bool _assessing = false;
   bool _saving = false;
   bool _scaleToposSeparately = true;
@@ -102,11 +104,20 @@ class _IcaViewerState extends State<IcaViewer> {
   @override
   void didUpdateWidget(covariant IcaViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.dataset.timeSeries, widget.dataset.timeSeries) ||
+        !identical(
+          oldWidget.dataset.matrixTransformation,
+          widget.dataset.matrixTransformation,
+        )) {
+      _previewing = false;
+      _sensorPreview = null;
+    }
     if (oldWidget.dataset.id != widget.dataset.id) {
       _excluded
         ..clear()
         ..addAll(widget.initialExcludedComponents);
       _previewing = false;
+      _sensorPreview = null;
       _showGedTopographies = false;
       _showGedSegments = false;
       _verticalScale = 1;
@@ -126,6 +137,114 @@ class _IcaViewerState extends State<IcaViewer> {
       widget.dataset.matrixTransformation;
   TimeSeriesData? get _activations => widget.dataset.timeSeries;
   bool get _isGed => widget.mode == ComponentSpaceViewerMode.ged;
+
+  Future<void> _prepareSensorPreview() async {
+    if (_preparingPreview) return;
+    final transform = _transform;
+    final activations = _activations;
+    if (transform == null || activations == null) return;
+    _preparingPreview = true;
+    final progress = ValueNotifier<double>(0);
+    bool cancelled = false;
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('Preparing sensor preview'),
+          content: ValueListenableBuilder<double>(
+            valueListenable: progress,
+            builder: (_, value, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(value: value),
+                const SizedBox(height: 12),
+                Text('${(value * 100).round()}%'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => cancelled = true,
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final closed = navigator.push(route);
+    final exclusions = Set<int>.from(_excluded);
+    final datasetId = widget.dataset.id;
+    bool obsolete() =>
+        cancelled ||
+        !mounted ||
+        widget.dataset.id != datasetId ||
+        !identical(_transform, transform) ||
+        !identical(_activations, activations);
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      final matrix = transform.mixingMatrix;
+      if (matrix.isEmpty ||
+          matrix.length != transform.channelMeans.length ||
+          matrix.any((row) => row.length != activations.channelCount)) {
+        throw StateError(
+          'ICA reconstruction metadata does not match the components.',
+        );
+      }
+      final output = <List<double>>[];
+      final samples = activations.sampleCount;
+      for (int channel = 0; channel < matrix.length; channel++) {
+        final values = List<double>.filled(
+          samples,
+          transform.channelMeans[channel],
+        );
+        output.add(values);
+        // Bound each work slice to keep Cancel and window redraws responsive.
+        final chunkSize = math.max(
+          1,
+          32768 ~/ math.max(1, activations.channelCount),
+        );
+        for (int start = 0; start < samples; start += chunkSize) {
+          if (obsolete()) return;
+          final stop = math.min(samples, start + chunkSize);
+          for (
+            int component = 0;
+            component < activations.channelCount;
+            component++
+          ) {
+            if (exclusions.contains(component)) continue;
+            final source = activations.channels[component];
+            for (int sample = start; sample < stop; sample++) {
+              values[sample] += matrix[channel][component] * source[sample];
+            }
+          }
+          progress.value =
+              (channel + stop / math.max(1, samples)) / matrix.length;
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+      if (!obsolete()) {
+        setState(() {
+          _sensorPreview = output;
+          _previewing = true;
+          _assessing = false;
+        });
+      }
+    } catch (error) {
+      if (mounted && !cancelled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sensor preview failed: $error')),
+        );
+      }
+    } finally {
+      if (route.isActive) navigator.removeRoute(route);
+      await closed;
+      progress.dispose();
+      _preparingPreview = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -328,10 +447,7 @@ class _IcaViewerState extends State<IcaViewer> {
                     key: const ValueKey<String>('ica-preview'),
                     label: 'sensor preview',
                     selected: _previewing,
-                    onPressed: () => setState(() {
-                      _previewing = true;
-                      _assessing = false;
-                    }),
+                    onPressed: _prepareSensorPreview,
                   ),
                 ],
         ),
@@ -373,6 +489,7 @@ class _IcaViewerState extends State<IcaViewer> {
         if (!_isGed)
           TextButton(
             onPressed: () => setState(() {
+              _previewing = false;
               _excluded
                 ..clear()
                 ..addAll(
@@ -383,7 +500,10 @@ class _IcaViewerState extends State<IcaViewer> {
           ),
         if (!_isGed)
           TextButton(
-            onPressed: () => setState(_excluded.clear),
+            onPressed: () => setState(() {
+              _previewing = false;
+              _excluded.clear();
+            }),
             child: const Text('Clear'),
           ),
         if (!_isGed) const SizedBox(width: 6),
@@ -451,10 +571,7 @@ class _IcaViewerState extends State<IcaViewer> {
     List<String> labels = transform.componentLabels;
     if (_previewing) {
       try {
-        traces = transform.reconstructSensorChannels(
-          activations.channels,
-          excludedComponents: _excluded,
-        );
+        traces = _sensorPreview!;
         labels = transform.originalChannelLabels;
       } on Object {
         return const Center(
@@ -703,6 +820,7 @@ class _IcaViewerState extends State<IcaViewer> {
                     ),
                     value: selected,
                     onChanged: (bool? value) => setState(() {
+                      _previewing = false;
                       value == true
                           ? _excluded.add(componentIndex)
                           : _excluded.remove(componentIndex);
@@ -788,6 +906,7 @@ class _IcaViewerState extends State<IcaViewer> {
 
   void _toggleComponent(int componentIndex) {
     setState(() {
+      _previewing = false;
       _excluded.contains(componentIndex)
           ? _excluded.remove(componentIndex)
           : _excluded.add(componentIndex);

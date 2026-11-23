@@ -18,6 +18,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('sensor preview can be cancelled without changing views', (
+    tester,
+  ) async {
+    await _pumpViewer(tester, dataset: _icaDataset(), onApply: (_) async {});
+    await tester.tap(find.byKey(const ValueKey<String>('ica-preview')));
+    await tester.pump();
+    expect(find.text('Preparing sensor preview'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Preparing sensor preview'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('ica-component-traces')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('ica-preview-traces')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('GED viewer defaults to components and offers topographies', (
     WidgetTester tester,
   ) async {
@@ -133,6 +153,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('ica-preview')));
     await tester.pump();
+    expect(find.text('Preparing sensor preview'), findsOneWidget);
+    await tester.pumpAndSettle();
     expect(find.text('sensor preview'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('ica-preview-traces')),
