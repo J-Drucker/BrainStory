@@ -7181,6 +7181,10 @@ class CanvasLogic {
     String datasetId,
   ) {
     destination['interactiveArtifactDetection'] = true;
+    destination['artifactDetectionChannelsByDataset'] = <String, dynamic>{
+      ...destination['artifactDetectionChannelsByDataset'] as Map? ?? const <String, dynamic>{},
+      ...currentDatasetParams['artifactDetectionChannelsByDataset'] as Map? ?? const <String, dynamic>{},
+    };
     destination['artifactThreshold'] =
         currentDatasetParams['artifactThreshold'] ??
         destination['artifactThreshold'] ??

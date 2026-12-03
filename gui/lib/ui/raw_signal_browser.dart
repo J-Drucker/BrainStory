@@ -419,12 +419,11 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
                                                       _cycleChannelColor,
                                                   channelEditEnabled:
                                                       markerEditingEnabled,
-                                                  onEditChannel:
-                                                      (int rowIndex) =>
-                                                          _showChannelEditPanel(
-                                                            channelRows[rowIndex]
-                                                                .sourceIndex,
-                                                          ),
+                                                  onEditChannel: (int rowIndex) =>
+                                                      _toggleChannelFromLabel(
+                                                        channelRows[rowIndex]
+                                                            .sourceIndex,
+                                                      ),
                                                 ),
                                               ),
                                             if (!hideSignals)
@@ -882,6 +881,12 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
                 ),
               ],
             ),
+            if (interactiveArtifactDetection)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.checklist, size: 18),
+                label: const Text('Detection channels'),
+                onPressed: _showDetectionChannels,
+              ),
             if (interactiveArtifactDetection)
               Text(
                 _interactiveMatchingEnabled()
@@ -1467,6 +1472,89 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
     });
   }
 
+  void _toggleChannelFromLabel(int index) {
+    final TimeSeriesData? series = widget.dataset.timeSeries;
+    if (!_markerEditingEnabled() || series == null) return;
+    final List<String> labels = _channelLabels(series, series.channelCount);
+    final Map<String, dynamic> config =
+        EditChannelsNodeType.bindConfigToChannelLabels(
+          _effectiveChannelEditConfig(),
+          labels,
+        );
+    final Map<String, dynamic> edits = Map<String, dynamic>.from(
+      config['edits'] as Map? ?? const <String, dynamic>{},
+    );
+    final Map<int, Map<String, dynamic>> resolved =
+        EditChannelsNodeType.resolvedEditsForSeries(series, config);
+    final Map<String, dynamic> edit = Map<String, dynamic>.from(
+      resolved[index] ?? const <String, dynamic>{},
+    );
+    final String sourceLabel = (edit['sourceLabel'] ?? labels[index])
+        .toString();
+    final String key = edits.keys.firstWhere(
+      (String key) => (edits[key] as Map?)?['sourceLabel'] == sourceLabel,
+      orElse: () => '$index',
+    );
+    edits[key] = <String, dynamic>{
+      ...edit,
+      'sourceLabel': sourceLabel,
+      'remove': edit['remove'] != true,
+      'removeMode': 'delete',
+    };
+    setState(() {
+      _draftChannelEditConfig = <String, dynamic>{...config, 'edits': edits};
+    });
+    if (_interactiveArtifactDetectionEnabled()) {
+      _recomputeInteractiveArtifactDraft(exemplars: _artifactExemplars());
+    }
+  }
+
+  List<String>? get _detectionChannels =>
+      _draftDetectionChannels ??
+      InteractiveArtifactDetectionNodeType.detectionChannelLabels(
+        widget.params,
+        widget.dataset.id,
+      );
+
+  Future<void> _showDetectionChannels() async {
+    final TimeSeriesData? series = widget.dataset.timeSeries;
+    if (series == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter refresh) => AlertDialog(
+          title: const Text('Detection channels'),
+          content: SizedBox(
+            width: 700,
+            child: SingleChildScrollView(
+              child: ArtifactDetectionChannelSelector(
+                timeSeries: series,
+                selectedLabels: _detectionChannels,
+                onChanged: (List<String> labels) {
+                  setState(() {
+                    _draftDetectionChannels = labels;
+                  });
+                  _recomputeInteractiveArtifactDraft(
+                    exemplars: _artifactExemplars(),
+                  );
+                  refresh(() {});
+                },
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // The full channel editor remains available from the toolbar.
+  // ignore: unused_element
   Future<void> _showChannelEditPanel(
     int channelIndex, {
     bool allowInView = false,
@@ -1719,6 +1807,7 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
   bool get _hasChannelEditDraft => _draftChannelEditConfig != null;
 
   bool get _hasInteractiveArtifactDraft =>
+      _draftDetectionChannels != null ||
       _draftArtifactExemplars != null ||
       _draftArtifactCandidates != null ||
       _draftArtifactTemplates != null;
@@ -1918,6 +2007,22 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
           threshold:
               (widget.params['artifactThreshold'] as num?)?.toDouble() ?? 0.78,
           enableTemplateMatching: _interactiveMatchingEnabled(),
+          detectionChannelLabels:
+              _channelLabels(timeSeries, timeSeries.channelCount)
+                  .asMap()
+                  .entries
+                  .where(
+                    (MapEntry<int, String> entry) =>
+                        (_detectionChannels == null ||
+                            _detectionChannels!.contains(entry.value)) &&
+                        EditChannelsNodeType.resolvedEditsForSeries(
+                              timeSeries,
+                              _effectiveChannelEditConfig(),
+                            )[entry.key]?['remove'] !=
+                            true,
+                  )
+                  .map((MapEntry<int, String> entry) => entry.value)
+                  .toList(),
         );
     _setInteractiveArtifactDraftState(
       currentDatasetExemplars: exemplars,
@@ -2223,6 +2328,7 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
       _draftArtifactExemplars = null;
       _draftArtifactCandidates = null;
       _draftArtifactTemplates = null;
+      _draftDetectionChannels = null;
       _dragSelectionStart = null;
       _dragSelectionCurrent = null;
       _dragSelectionGlobal = null;
@@ -2742,6 +2848,10 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
         _hasInteractiveArtifactDraft
         ? <String, dynamic>{
             'interactiveArtifactDetection': true,
+            'artifactDetectionChannelsByDataset': <String, dynamic>{
+              if (_detectionChannels != null)
+                widget.dataset.id: _detectionChannels,
+            },
             'artifactThreshold':
                 (widget.params['artifactThreshold'] as num?)?.toDouble() ??
                 0.78,

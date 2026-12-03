@@ -9,6 +9,7 @@ import '../model/dataset.dart';
 import '../platform/ant_cnt_import.dart';
 import '../platform/file_readers.dart';
 import 'node_type.dart';
+import 'channel_coordinates_node.dart';
 
 class ParsedSignalData {
   const ParsedSignalData({
@@ -18,6 +19,7 @@ class ParsedSignalData {
     required this.sourceDescription,
     this.markers = const <TimeMarker>[],
     this.impedanceData,
+    this.channelCoordinates = const <String, ChannelCoordinate>{},
   });
 
   final List<List<double>> channelSamples;
@@ -26,6 +28,7 @@ class ParsedSignalData {
   final String sourceDescription;
   final List<TimeMarker> markers;
   final ImpedanceData? impedanceData;
+  final Map<String, ChannelCoordinate> channelCoordinates;
 
   List<double> get samples =>
       channelSamples.isEmpty ? const <double>[] : channelSamples.first;
@@ -194,14 +197,18 @@ class ImportNodeType extends NodeType {
     );
 
     dataset.loaded = true;
-    dataset.timeSeries = TimeSeriesData(
-      channelSamples: parsed.channelSamples,
-      sampleRate: parsed.sampleRate,
-      channelLabels: parsed.channelLabels,
-      impedanceData: parsed.impedanceData,
-      markers: parsed.markers,
-      source: parsed.sourceDescription,
-    );
+    dataset.timeSeries =
+        await ChannelCoordinatesNodeType.attachMissingStandardCoordinates(
+          TimeSeriesData(
+            channelSamples: parsed.channelSamples,
+            sampleRate: parsed.sampleRate,
+            channelLabels: parsed.channelLabels,
+            channelCoordinates: parsed.channelCoordinates,
+            impedanceData: parsed.impedanceData,
+            markers: parsed.markers,
+            source: parsed.sourceDescription,
+          ),
+        );
   }
 
   static void applyDatasetAliases(

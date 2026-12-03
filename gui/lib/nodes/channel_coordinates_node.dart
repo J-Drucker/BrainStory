@@ -6,6 +6,34 @@ import '../model/dataset.dart';
 import 'node_type.dart';
 
 class ChannelCoordinatesNodeType extends NodeType {
+  /// Fill recognized scalp labels without replacing measured/custom positions.
+  static Future<TimeSeriesData> attachMissingStandardCoordinates(
+    TimeSeriesData series,
+  ) async {
+    final Map<String, ChannelCoordinate> standard = parseChannelCoordinateCsv(
+      await rootBundle.loadString(standardCoordinatesAsset),
+    );
+    final Map<String, ChannelCoordinate> coordinates =
+        <String, ChannelCoordinate>{...series.channelCoordinates};
+    for (final String label in series.channelLabels) {
+      if (coordinates.containsKey(label)) continue;
+      final ChannelCoordinate? position = coordinateForChannelLabel(
+        standard,
+        label,
+      );
+      if (position == null) continue;
+      coordinates[label] = ChannelCoordinate(
+        label: label,
+        x: position.x,
+        y: position.y,
+        z: position.z,
+        coordinateSystem: position.coordinateSystem,
+        units: position.units,
+      );
+    }
+    return series.copyWith(channelCoordinates: coordinates);
+  }
+
   static const String standardCoordinatesAsset =
       'assets/channel_coordinates/standard_1020_coordinates.csv';
 
