@@ -206,6 +206,7 @@ nodeAlgorithmReviews = <String, AlgorithmReview>{
     summary:
         'Extracts marker-locked epochs or duration-bearing blocks while keeping conditions separate; optional baseline correction is performed independently for every segment and channel.',
     procedure: <String>[
+      'With a connected segments input, segment each parent independently using its stored samples; retain original recording timing, including concatenated block intervals.',
       'Resolve selected marker labels and convert requested time bounds to sample indexes.',
       'Create one bounded segment per eligible event or block; optionally reject segments overlapping bad-marker intervals.',
       'For event baselining, intersect the requested baseline interval with the segment.',
@@ -216,13 +217,17 @@ nodeAlgorithmReviews = <String, AlgorithmReview>{
       'Event start/stop and baseline start/stop: milliseconds relative to marker onset.',
       'Bad-marker exclusion uses interval overlap, not marker label as a condition.',
       'Block concatenation concatenates only within the same condition.',
+      'Daughter equal windows restart inside each parent and keep its condition label. Daughter event windows must fit inside one original parent interval.',
     ],
     assumptions: <String>[
       'Sample indexes are rounded from time x sample rate and clipped to recording bounds.',
       'Baseline correction changes stored segment values when enabled; it is not display-only.',
     ],
     sourceFiles: <String>['gui/lib/nodes/segmentation_node.dart'],
-    testFiles: <String>['gui/test/signal_nodes_test.dart'],
+    testFiles: <String>[
+      'gui/test/signal_nodes_test.dart',
+      'gui/test/nested_segmentation_test.dart',
+    ],
   ),
   'Resample': AlgorithmReview(
     implementation: AlgorithmImplementation.dart,

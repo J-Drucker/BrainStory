@@ -36,6 +36,9 @@ class AddRemoveMarkersNodeType extends NodeType {
   String get title => 'Edit Markers';
 
   @override
+  Size get preferredConfigSize => const Size(1180, 800);
+
+  @override
   NodeCategory get category => NodeCategory.markerFunctions;
 
   @override

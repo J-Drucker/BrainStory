@@ -406,6 +406,7 @@ class NodeExecutionContext {
 abstract class NodeType {
   String get title;
   String? get helpText => null;
+  Size? get preferredConfigSize => null;
   AlgorithmReview? get algorithmReview => nodeAlgorithmReviews[title];
   NodeCategory get category => NodeCategory.other;
   String get subcategory => 'Subcategory 1';
@@ -505,6 +506,7 @@ abstract class NodeType {
   }) {
     return _NodeConfigDialog(
       title: title,
+      preferredSize: preferredConfigSize,
       helpText: helpText,
       algorithmReview: algorithmReview,
       params: params,

@@ -38,6 +38,7 @@ class SegmentationNodeType extends NodeType {
   List<PortSpec> get inputs => const <PortSpec>[
     PortSpec(name: 'signal', type: PortType.signal),
     PortSpec(name: 'markers', type: PortType.markers),
+    PortSpec(name: 'segments', type: PortType.metadata),
   ];
 
   @override
@@ -112,7 +113,8 @@ class SegmentationNodeType extends NodeType {
                   _SegmentationModeSection(
                     value: 'equal_windows',
                     title: 'Equal Windows',
-                    description: 'Split the recording into uniform windows.',
+                    description:
+                        'Split the recording, or each parent segment, into uniform windows.',
                     options: _equalWindowOptions(
                       params: params,
                       setState: setState,
@@ -169,6 +171,15 @@ class SegmentationNodeType extends NodeType {
 
   @override
   Future<void> run(Dataset dataset, Map<String, dynamic> params) async {
+    if (params['_hasSegmentInput'] == true) {
+      if (dataset.segmentedTimeSeries == null) {
+        throw StateError(
+          'Run the connected parent segmentation before creating daughter segments.',
+        );
+      }
+      await _runWithinParentSegments(dataset, params);
+      return;
+    }
     final TimeSeriesData? timeSeries = dataset.timeSeries;
     if (timeSeries == null || timeSeries.channels.isEmpty) {
       dataset.segmentedTimeSeries = null;
@@ -249,6 +260,203 @@ class SegmentationNodeType extends NodeType {
       channelLabels: timeSeries.channelLabels,
       source: timeSeries.source,
       sourceTimeSeries: timeSeries,
+    );
+    dataset.ram['segmentation.precomputedConditionAverages'] =
+        _precomputeConditionAverages(segmented: dataset.segmentedTimeSeries!);
+    dataset.ram['segmentation.config'] = Map<String, dynamic>.from(params);
+  }
+
+  Future<void> _runWithinParentSegments(
+    Dataset dataset,
+    Map<String, dynamic> params,
+  ) async {
+    final SegmentedTimeSeriesData parents = dataset.segmentedTimeSeries!;
+    if (!parents.sampleRate.isFinite || parents.sampleRate <= 0) {
+      throw StateError('Parent segments require a positive sample rate.');
+    }
+    final TimeSeriesData? source =
+        dataset.timeSeries ?? parents.sourceTimeSeries;
+    final List<SignalSegmentData> children = <SignalSegmentData>[];
+    final bool equalWindows = params['mode'] == 'equal_windows';
+    for (final SignalSegmentData parent in parents.segments) {
+      final List<List<double>> samples = parents.channelSamplesForSegment(
+        parent,
+      );
+      if (samples.isEmpty || samples.first.isEmpty) continue;
+      final double fs = parents.sampleRate;
+      final List<List<int>> spans = parent.sourceSampleSpans.isNotEmpty
+          ? parent.sourceSampleSpans
+          : <List<int>>[
+              <int>[
+                (parent.startSeconds * fs).round(),
+                (parent.startSeconds * fs).round() + samples.first.length,
+              ],
+            ];
+      final List<TimeMarker> markers = <TimeMarker>[];
+      int offset = 0;
+      for (final List<int> span in spans) {
+        for (final TimeMarker marker
+            in source?.markers ?? const <TimeMarker>[]) {
+          final int onset = marker.onsetSamples(fs);
+          final int stop = onset + marker.durationSamples(fs);
+          if ((params['mode'] ?? 'events') == 'events') {
+            final int startOffset =
+                (((params['eventWindowStartMs'] as num?)?.toDouble() ?? -200) *
+                        fs /
+                        1000)
+                    .round();
+            final int stopOffset =
+                (((params['eventWindowStopMs'] as num?)?.toDouble() ?? 800) *
+                        fs /
+                        1000)
+                    .round();
+            if (onset < span[0] ||
+                onset >= span[1] ||
+                onset + startOffset < span[0] ||
+                onset + stopOffset > span[1]) {
+              continue;
+            }
+            markers.add(
+              marker.copyWith(
+                onsetMicros: ((offset + onset - span[0]) / fs * 1000000)
+                    .round(),
+              ),
+            );
+            continue;
+          }
+          if (marker.durationMicros > 0) {
+            final int startInSpan = math.max(span[0], onset);
+            final int stopInSpan = math.min(span[1], stop);
+            if (stopInSpan <= startInSpan) continue;
+            markers.add(
+              marker.copyWith(
+                onsetMicros: ((offset + startInSpan - span[0]) / fs * 1000000)
+                    .round(),
+                durationMicros: ((stopInSpan - startInSpan) / fs * 1000000)
+                    .round(),
+              ),
+            );
+          } else if (onset >= span[0] && onset < span[1]) {
+            markers.add(
+              marker.copyWith(
+                onsetMicros: ((offset + onset - span[0]) / fs * 1000000)
+                    .round(),
+              ),
+            );
+          }
+        }
+        offset += span[1] - span[0];
+      }
+      if (equalWindows) {
+        final String windowLabel =
+            params['windowMarkerName']?.toString().trim().isNotEmpty == true
+            ? params['windowMarkerName'].toString().trim()
+            : 'FFT Window';
+        markers.removeWhere(
+          (TimeMarker marker) =>
+              marker.markerType == MarkerType.window &&
+              marker.label == windowLabel,
+        );
+        final int width =
+            (((params['equalWindowWidthMs'] as num?)?.toDouble() ?? 1000) *
+                    fs /
+                    1000)
+                .round()
+                .clamp(1, 1 << 30);
+        final double overlap =
+            ((params['equalWindowOverlapPercent'] as num?)?.toDouble() ?? 0)
+                .clamp(0, 99.9);
+        final int step = (width * (1 - overlap / 100)).round().clamp(1, width);
+        for (
+          int start = 0;
+          start + width <= samples.first.length;
+          start += step
+        ) {
+          markers.add(
+            TimeMarker(
+              onsetMicros: (start / fs * 1000000).round(),
+              label: windowLabel,
+              markerType: MarkerType.window,
+            ),
+          );
+        }
+      }
+      final TimeSeriesData localSeries = TimeSeriesData(
+        channelSamples: samples,
+        sampleRate: fs,
+        channelLabels: parents.channelLabels,
+        channelCoordinates:
+            source?.channelCoordinates ?? const <String, ChannelCoordinate>{},
+        markers: markers,
+        source: parents.source,
+      );
+      final Dataset local = Dataset(dataset.id)..timeSeries = localSeries;
+      await run(local, <String, dynamic>{
+        ...params,
+        '_hasSegmentInput': false,
+        '_lastRunParamsByDataset': <String, dynamic>{},
+      });
+      final SegmentedTimeSeriesData segmented = local.segmentedTimeSeries!;
+      for (final SignalSegmentData child in segmented.segments) {
+        final List<List<int>> localSpans = child.sourceSampleSpans.isNotEmpty
+            ? child.sourceSampleSpans
+            : <List<int>>[
+                <int>[
+                  (child.startSeconds * fs).round(),
+                  (child.stopSeconds * fs).round(),
+                ],
+              ];
+        final List<List<int>> mapped = <List<int>>[];
+        for (final List<int> localSpan in localSpans) {
+          int position = 0;
+          for (final List<int> span in spans) {
+            final int start = math.max(localSpan[0], position);
+            final int stop = math.min(
+              localSpan[1],
+              position + span[1] - span[0],
+            );
+            if (stop > start) {
+              mapped.add(<int>[
+                span[0] + start - position,
+                span[0] + stop - position,
+              ]);
+            }
+            position += span[1] - span[0];
+          }
+        }
+        if (mapped.isEmpty) continue;
+        double? anchor;
+        if (child.anchorTimeSeconds != null) {
+          final int localAnchor = (child.anchorTimeSeconds! * fs).round();
+          int position = 0;
+          for (final List<int> span in spans) {
+            if (localAnchor >= position &&
+                localAnchor < position + span[1] - span[0]) {
+              anchor = (span[0] + localAnchor - position) / fs;
+              break;
+            }
+            position += span[1] - span[0];
+          }
+        }
+        children.add(
+          child.copyWith(
+            channelSamples: segmented.channelSamplesForSegment(child),
+            clearSourceWindow: true,
+            sourceSampleSpans: mapped,
+            startSeconds: mapped.first[0] / fs,
+            stopSeconds: mapped.last[1] / fs,
+            anchorTimeSeconds: anchor,
+            label: equalWindows ? parent.label : child.label,
+          ),
+        );
+      }
+    }
+    dataset.segmentedTimeSeries = SegmentedTimeSeriesData(
+      segments: children,
+      sampleRate: parents.sampleRate,
+      channelLabels: parents.channelLabels,
+      source: parents.source,
+      sourceTimeSeries: source,
     );
     dataset.ram['segmentation.precomputedConditionAverages'] =
         _precomputeConditionAverages(segmented: dataset.segmentedTimeSeries!);
@@ -744,6 +952,14 @@ SignalSegmentData _concatenateIntervals({
 
   return SignalSegmentData(
     channelSamples: channelSamples,
+    sourceSampleSpans: intervals
+        .map(
+          (_SampleInterval interval) => <int>[
+            interval.startIndex,
+            interval.stopIndex,
+          ],
+        )
+        .toList(growable: false),
     startSeconds: intervals.first.startIndex / timeSeries.sampleRate,
     stopSeconds: intervals.last.stopIndex / timeSeries.sampleRate,
     label: label,

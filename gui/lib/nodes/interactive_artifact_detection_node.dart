@@ -28,6 +28,7 @@ class InteractiveArtifactDetectionNodeType extends NodeType {
   Map<String, dynamic> get defaultParams => <String, dynamic>{
     'interactiveArtifactDetection': true,
     'artifactThreshold': 0.78,
+    'artifactDetectionChannelsByDataset': <String, dynamic>{},
     'artifactExemplars': <Map<String, dynamic>>[],
     'artifactCandidates': <Map<String, dynamic>>[],
     'artifactTemplates': <Map<String, dynamic>>[],
@@ -50,6 +51,8 @@ class InteractiveArtifactDetectionNodeType extends NodeType {
     required Map<String, Dataset> datasets,
     required void Function(void Function()) setState,
   }) {
+    final List<dynamic> selected = params['selectedDatasetIds'] as List<dynamic>? ?? const <dynamic>[];
+    final List<Dataset> available = datasets.values.where((Dataset d) => d.timeSeries != null && (selected.isEmpty || selected.contains(d.id))).toList();
     final int exemplarCount =
         (params['artifactExemplars'] as List<dynamic>? ?? const <dynamic>[])
             .length;
@@ -60,6 +63,17 @@ class InteractiveArtifactDetectionNodeType extends NodeType {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        for (final Dataset dataset in available)
+          ArtifactDetectionChannelSelector(
+            timeSeries: dataset.timeSeries!,
+            selectedLabels: detectionChannelLabels(params, dataset.id),
+            onChanged: (List<String> labels) => setState(() {
+              params['artifactDetectionChannelsByDataset'] = <String, dynamic>{
+                ...params['artifactDetectionChannelsByDataset'] as Map? ?? const <String, dynamic>{},
+                dataset.id: labels,
+              };
+            }),
+          ),
         const Text(
           'Drag in the visualizer to label artifact exemplars. Hold Alt while dragging to choose a different label.',
         ),
@@ -214,11 +228,16 @@ class InteractiveArtifactDetectionNodeType extends NodeType {
     required List<ArtifactCandidateData> existingCandidates,
     double threshold = 0.78,
     bool enableTemplateMatching = true,
+    List<String>? detectionChannelLabels,
   }) {
     final List<ArtifactTemplateSummary> templates = <ArtifactTemplateSummary>[];
     final List<ArtifactCandidateData> nextCandidates =
         <ArtifactCandidateData>[];
-    if (timeSeries.channels.isEmpty || exemplars.isEmpty) {
+    final List<int> selectedIndices = <int>[
+      for (int i = 0; i < timeSeries.channelCount; i++)
+        if (detectionChannelLabels == null || detectionChannelLabels.contains(i < timeSeries.channelLabels.length ? timeSeries.channelLabels[i] : 'Ch ${i + 1}')) i,
+    ];
+    if (selectedIndices.isEmpty || exemplars.isEmpty) {
       return ArtifactDetectionComputation(
         templates: templates,
         candidates: nextCandidates,
@@ -234,7 +253,7 @@ class InteractiveArtifactDetectionNodeType extends NodeType {
     }
 
     final List<double> workingSignal = _artifactDetectionSignal(
-      timeSeries.channels,
+      selectedIndices.map((int i) => timeSeries.channels[i]).toList(),
     );
     final Map<String, ArtifactCandidateData> existingById =
         <String, ArtifactCandidateData>{
@@ -276,9 +295,15 @@ class InteractiveArtifactDetectionNodeType extends NodeType {
         nextCandidates.addAll(
           _detectCandidatesForTemplate(
             datasetId: datasetId,
-            channels: timeSeries.channels,
+            channels: selectedIndices.map((int i) => timeSeries.channels[i]).toList(),
             sampleRate: timeSeries.sampleRate,
-            template: template,
+            template: _ComputedTemplate(
+              label: template.label,
+              samples: template.samples,
+              channelSamples: selectedIndices.map((int i) => template.channelSamples[i]).toList(),
+              sampleCount: template.sampleCount,
+              durationMicros: template.durationMicros,
+            ),
             threshold: threshold,
             exemplars: entry.value,
             existingById: existingById,
@@ -295,6 +320,41 @@ class InteractiveArtifactDetectionNodeType extends NodeType {
       templates: templates,
       candidates: nextCandidates,
     );
+  }
+
+  /// Null means all channels; an explicit empty list disables matching.
+  static List<String>? detectionChannelLabels(Map<String, dynamic> params, String datasetId) {
+    final dynamic value = (params['artifactDetectionChannelsByDataset'] as Map?)?[datasetId];
+    return value is List ? value.map((dynamic label) => label.toString()).toList() : null;
+  }
+}
+
+class ArtifactDetectionChannelSelector extends StatelessWidget {
+  const ArtifactDetectionChannelSelector({super.key, required this.timeSeries, required this.selectedLabels, required this.onChanged});
+  final TimeSeriesData timeSeries;
+  final List<String>? selectedLabels;
+  final ValueChanged<List<String>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> labels = List<String>.generate(timeSeries.channelCount, (int i) => i < timeSeries.channelLabels.length ? timeSeries.channelLabels[i] : 'Ch ${i + 1}');
+    final Set<String> selected = (selectedLabels ?? labels).toSet();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: <Widget>[
+      const Text('Detection channels', style: TextStyle(fontWeight: FontWeight.w600)),
+      const Text('Only selected channels contribute to matching. All channels remain available downstream.'),
+      Wrap(spacing: 6, runSpacing: 4, children: <Widget>[
+        TextButton(onPressed: () => onChanged(labels), child: const Text('All channels')),
+        TextButton(onPressed: () => onChanged(<String>[]), child: const Text('Clear selection')),
+        for (final String label in labels)
+          FilterChip(label: Text(label), selected: selected.contains(label), onSelected: (bool checked) {
+            final Set<String> next = Set<String>.from(selected);
+            checked ? next.add(label) : next.remove(label);
+            onChanged(labels.where(next.contains).toList());
+          }),
+      ]),
+      if (!labels.any(selected.contains)) const Text('No channels selected; matching is disabled.'),
+      const SizedBox(height: 12),
+    ]);
   }
 }
 

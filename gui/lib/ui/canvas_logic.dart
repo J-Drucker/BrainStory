@@ -4773,6 +4773,7 @@ class CanvasLogic {
 
   Set<String> _ensureEqualWindowMarkerParent(NodeModel segmentationNode) {
     if (segmentationNode.type is! SegmentationNodeType ||
+        _hasConnectedSegmentInput(segmentationNode) ||
         (segmentationNode.params['mode'] ?? 'events').toString() !=
             'equal_windows') {
       return const <String>{};
@@ -9556,6 +9557,9 @@ class CanvasLogic {
     NodeModel node,
     Dataset dataset,
   ) async {
+    if (node.type is SegmentationNodeType) {
+      node.params['_hasSegmentInput'] = _hasConnectedSegmentInput(node);
+    }
     if (node.type is ImportNodeType || node.type is VisualizationNodeType) {
       return;
     }
@@ -9724,6 +9728,10 @@ class CanvasLogic {
     NodeModel node,
     Dataset dataset,
   ) async {
+    // A daughter must consume its parent's segments, never its own stale output.
+    if (node.type is SegmentationNodeType && _hasConnectedSegmentInput(node)) {
+      return;
+    }
     if (!node.type.supportsIncrementalStaleRecompute) {
       return;
     }
@@ -9735,6 +9743,17 @@ class CanvasLogic {
       return;
     }
     _snapshotScopedToNodeOutputs(node, snapshot).applyToDataset(dataset);
+  }
+
+  bool _hasConnectedSegmentInput(NodeModel node) {
+    return connections.any((Map<String, dynamic> connection) {
+      final int port = (connection['toPort'] as num?)?.toInt() ?? -1;
+      return connection['toNode'] == node.id &&
+          port >= 0 &&
+          port < node.inputPorts.length &&
+          node.inputPorts[port].name == 'segments' &&
+          node.inputPorts[port].type == PortType.metadata;
+    });
   }
 
   bool _shouldSuppressPsdSegmentSnapshot(

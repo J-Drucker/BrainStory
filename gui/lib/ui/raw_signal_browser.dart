@@ -109,6 +109,7 @@ class _ViewerDraftSnapshot {
     this.artifactExemplars,
     this.artifactCandidates,
     this.artifactTemplates,
+    this.detectionChannels,
     this.persistedFingerprint,
     this.savedChangesSummary,
   });
@@ -121,6 +122,7 @@ class _ViewerDraftSnapshot {
   final List<Map<String, dynamic>>? artifactExemplars;
   final List<Map<String, dynamic>>? artifactCandidates;
   final List<Map<String, dynamic>>? artifactTemplates;
+  final List<String>? detectionChannels;
   final String? persistedFingerprint;
   final _SavedChangesSummary? savedChangesSummary;
 }
@@ -161,6 +163,7 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
   List<Map<String, dynamic>>? _draftArtifactExemplars;
   List<Map<String, dynamic>>? _draftArtifactCandidates;
   List<Map<String, dynamic>>? _draftArtifactTemplates;
+  List<String>? _draftDetectionChannels;
   Map<String, dynamic>? _draftMarkerEditOperations;
   List<Map<String, dynamic>>? _draftMarkerOriginalMarkers;
   String? _lastPersistedDraftFingerprint;
@@ -220,6 +223,7 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
       artifactExemplars: _draftArtifactExemplars,
       artifactCandidates: _draftArtifactCandidates,
       artifactTemplates: _draftArtifactTemplates,
+      detectionChannels: _draftDetectionChannels,
       persistedFingerprint: _lastPersistedDraftFingerprint,
       savedChangesSummary: _savedChangesSummary,
     );
@@ -234,6 +238,7 @@ class _RawSignalBrowserState extends State<RawSignalBrowser> {
     _draftArtifactExemplars = draft?.artifactExemplars;
     _draftArtifactCandidates = draft?.artifactCandidates;
     _draftArtifactTemplates = draft?.artifactTemplates;
+    _draftDetectionChannels = draft?.detectionChannels;
     _lastPersistedDraftFingerprint = draft?.persistedFingerprint;
     _savedChangesSummary =
         draft?.savedChangesSummary ?? _savedChangesSummaryFromParams();
