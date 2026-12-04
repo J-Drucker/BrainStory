@@ -4478,8 +4478,6 @@ class _InteractiveArtifactReviewTableState
     extends State<_InteractiveArtifactReviewTable> {
   late final TextEditingController _thresholdController;
   String? _selectedId;
-  int? _selectedOnsetMicros;
-  int? _selectedDurationMicros;
   String? _selectedLabel;
 
   @override
@@ -4525,8 +4523,6 @@ class _InteractiveArtifactReviewTableState
   void _selectCandidate(ArtifactCandidateData candidate, {bool focus = true}) {
     setState(() {
       _selectedId = candidate.id;
-      _selectedOnsetMicros = candidate.onsetMicros;
-      _selectedDurationMicros = candidate.durationMicros;
       _selectedLabel = candidate.label;
     });
     if (!focus) return;
@@ -4541,8 +4537,6 @@ class _InteractiveArtifactReviewTableState
   void _selectExemplar(ArtifactExemplarData exemplar, {bool focus = true}) {
     setState(() {
       _selectedId = exemplar.id;
-      _selectedOnsetMicros = exemplar.onsetMicros;
-      _selectedDurationMicros = exemplar.durationMicros;
       _selectedLabel = exemplar.label;
     });
     if (focus) widget.onFocusExemplar(exemplar);
@@ -4573,11 +4567,23 @@ class _InteractiveArtifactReviewTableState
 
   @override
   Widget build(BuildContext context) {
-    final List<TopomapPointValue> instancePoints = _artifactInstanceTopomap(
-      widget.timeSeries,
-      onsetMicros: _selectedOnsetMicros,
-      durationMicros: _selectedDurationMicros,
-    );
+    final template =
+        widget.templates
+            .where((template) => template.label == _selectedLabel)
+            .firstOrNull ??
+        widget.templates.firstOrNull;
+    final series = widget.timeSeries;
+    final List<TopomapPointValue> templatePoints =
+        template == null || series == null || template.previewChannels.isEmpty
+        ? const <TopomapPointValue>[]
+        : _artifactInstanceTopomap(
+            series.copyWith(
+              channelSamples: template.previewChannels,
+              sampleRate: 1,
+            ),
+            onsetMicros: 0,
+            durationMicros: template.previewChannels.first.length * 1000000,
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -4612,8 +4618,8 @@ class _InteractiveArtifactReviewTableState
                 SizedBox(
                   width: 180,
                   child: _ArtifactInstanceTopomap(
-                    label: _selectedLabel ?? 'Selected instance',
-                    points: instancePoints,
+                    label: '${template?.label ?? 'Artifact'} template',
+                    points: templatePoints,
                   ),
                 ),
               ],
