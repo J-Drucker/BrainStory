@@ -202,6 +202,11 @@ class _CanvasViewState extends State<CanvasView> {
                                                   details.globalPosition,
                                                 );
                                             setState(() {
+                                              _connectionCursor = canvasOffset;
+                                              if (logic.hasConnectionDraft) {
+                                                logic.clearConnectionDraft();
+                                                return;
+                                              }
                                               if (HardwareKeyboard
                                                       .instance
                                                       .isControlPressed &&
@@ -285,6 +290,12 @@ class _CanvasViewState extends State<CanvasView> {
                                           onSecondaryTapDown:
                                               (TapDownDetails details) {
                                                 setState(() {
+                                                  if (logic
+                                                      .hasConnectionDraft) {
+                                                    logic
+                                                        .clearConnectionDraft();
+                                                    return;
+                                                  }
                                                   if (!logic.selectConnectionAt(
                                                     _globalToRawCanvasOffset(
                                                       details.globalPosition,
@@ -571,6 +582,10 @@ class _CanvasViewState extends State<CanvasView> {
     }
 
     final LogicalKeyboardKey key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape && logic.hasConnectionDraft) {
+      setState(logic.clearConnectionDraft);
+      return KeyEventResult.handled;
+    }
     if ((key == LogicalKeyboardKey.altLeft ||
             key == LogicalKeyboardKey.altRight) &&
         _keyboardPane == _KeyboardPane.canvas) {

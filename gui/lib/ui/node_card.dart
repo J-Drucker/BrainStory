@@ -32,6 +32,7 @@ class NodeCard extends StatelessWidget {
   final bool highlighted;
   final Color? highlightColor;
   final bool done;
+  final bool wiringTarget;
   final List<NodeOutputHandleViewData> outputHandles;
   final int? selectedOutputPortIndex;
   final bool connectionDraftActive;
@@ -67,6 +68,7 @@ class NodeCard extends StatelessWidget {
     this.highlighted = false,
     this.highlightColor,
     this.done = false,
+    this.wiringTarget = false,
     this.outputHandles = const <NodeOutputHandleViewData>[],
     this.selectedOutputPortIndex,
     this.connectionDraftActive = false,
@@ -202,7 +204,15 @@ class NodeCard extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          boxShadow: done
+          boxShadow: wiringTarget
+              ? const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0xBB49EE84),
+                    blurRadius: 16,
+                    spreadRadius: 3,
+                  ),
+                ]
+              : done && !connectionDraftActive
               ? const <BoxShadow>[
                   BoxShadow(
                     color: Color(0x663FD37A),

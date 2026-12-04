@@ -195,20 +195,23 @@ void main() {
         (logic.connectionWidgets().single as CustomPaint).painter!
             as ConnectionPainter;
     expect(painter.preferVertical, isFalse);
-    expect(painter.start, const Offset(260, 136));
-    expect(painter.end, const Offset(-100, 136));
+    expect(painter.start, const Offset(100, 136));
+    expect(painter.end, const Offset(60, 136));
 
     logic.connections.clear();
     logic.startConnectionDraft(upstream, NodeConnectionEdge.bottom);
     expect(logic.hasConnectionDraft, isTrue);
     expect(logic.completeConnectionDraftAtNode(downstream), isTrue);
     expect(logic.hasConnectionDraft, isFalse);
-    expect(logic.connections.single['fromEdge'], 'right');
-    expect(logic.connections.single['toEdge'], 'left');
+    expect(logic.connections.single['fromEdge'], 'left');
+    expect(logic.connections.single['toEdge'], 'right');
 
-    logic.startConnectionDraft(upstream, NodeConnectionEdge.bottom);
+    logic.selectNodeAsConnectionParent(upstream);
     expect(logic.hasConnectionDraft, isTrue);
+    expect(logic.selectedNodeId, upstream.id);
     logic.clearConnectionDraft();
+    expect(logic.hasConnectionDraft, isFalse);
+    expect(logic.selectedNodeId, isNull);
   });
 
   test('moved diagonal connection uses current sides and avoids nodes', () {

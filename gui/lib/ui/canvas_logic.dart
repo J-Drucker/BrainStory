@@ -1345,8 +1345,8 @@ class CanvasLogic {
   static const double _cardHeight = 72;
   static const double _spawnGap = 48;
   static const double _canvasPadding = 120;
-  static const double _gridWidth = _cardWidth * 0.625;
-  static const double _gridHeight = _cardHeight * 0.625;
+  static const double _gridWidth = _cardWidth * 1.25;
+  static const double _gridHeight = _cardHeight * 1.25;
   static const int _maxUndoDepth = 60;
 
   final List<_CanvasUndoSnapshot> _undoStack = <_CanvasUndoSnapshot>[];
@@ -1902,7 +1902,12 @@ class CanvasLogic {
   }
 
   void clearConnectionDraft() {
+    final String? parent = _pendingFromNodeId;
     _clearPendingConnection();
+    if (parent != null) {
+      selectedNodeIds.remove(parent);
+      if (selectedNodeId == parent) selectedNodeId = null;
+    }
   }
 
   NodeModel? get keyboardFocusedNode {
@@ -3298,7 +3303,18 @@ class CanvasLogic {
     if (fromNode == null || fromPort == null || _pendingFromEdge == null) {
       return null;
     }
-    final Offset start = _anchorForEdge(fromNode, _pendingFromEdge!);
+    final Offset delta =
+        cursor -
+        Offset(
+          fromNode.position.dx + _cardWidth / 2,
+          fromNode.position.dy + _cardHeight / 2,
+        );
+    final NodeConnectionEdge edge = delta.dy >= delta.dx.abs()
+        ? NodeConnectionEdge.bottom
+        : delta.dx < 0
+        ? NodeConnectionEdge.left
+        : NodeConnectionEdge.right;
+    final Offset start = _anchorForEdge(fromNode, edge);
     final List<Rect> obstacles = nodes
         .map(
           (NodeModel node) => Rect.fromLTWH(
@@ -3314,8 +3330,8 @@ class CanvasLogic {
         painter: ConnectionPainter(
           start: start,
           end: cursor,
-          preferVertical: _pendingFromEdge == NodeConnectionEdge.bottom,
-          startDirection: _directionForEdge(_pendingFromEdge!),
+          preferVertical: edge == NodeConnectionEdge.bottom,
+          startDirection: _directionForEdge(edge),
           gridWidth: _gridWidth,
           gridHeight: _gridHeight,
           obstacles: obstacles,
@@ -3466,6 +3482,7 @@ class CanvasLogic {
         highlighted: _isHighlighted(node),
         highlightColor: _nodeHighlightColor(node),
         done: node.visualState == DatasetState.done,
+        wiringTarget: inputEdge != null,
         connectionDraftActive: hasConnectionDraft,
         selectedConnectionEdge: _pendingFromNodeId == node.id
             ? _pendingFromEdge
@@ -3507,6 +3524,7 @@ class CanvasLogic {
             update();
             return;
           }
+          if (hasConnectionDraft) return;
           selectNodeAsConnectionParent(node);
           update();
         },
@@ -3862,6 +3880,12 @@ class CanvasLogic {
         !isNodeMutationLocked(toNode.id) &&
         _matchingInputPortForOutputPort(fromNode, fromPortIndex, toNode) !=
             null &&
+        !connections.any(
+          (connection) =>
+              connection['fromNode'] == fromNode.id &&
+              connection['toNode'] == toNode.id &&
+              connection['fromPort'] == fromPortIndex,
+        ) &&
         !_collectDescendantsInclusive(toNode.id).contains(fromNode.id);
   }
 
@@ -3935,6 +3959,9 @@ class CanvasLogic {
     NodeModel toNode,
   ) {
     final Offset delta = toNode.position - fromNode.position;
+    if (delta.dx < 0 && (delta.dy < 0 || delta.dx.abs() > delta.dy)) {
+      return (NodeConnectionEdge.left, NodeConnectionEdge.right);
+    }
     if (delta.dy < 0) {
       return (NodeConnectionEdge.right, NodeConnectionEdge.left);
     }
@@ -7182,8 +7209,10 @@ class CanvasLogic {
   ) {
     destination['interactiveArtifactDetection'] = true;
     destination['artifactDetectionChannelsByDataset'] = <String, dynamic>{
-      ...destination['artifactDetectionChannelsByDataset'] as Map? ?? const <String, dynamic>{},
-      ...currentDatasetParams['artifactDetectionChannelsByDataset'] as Map? ?? const <String, dynamic>{},
+      ...destination['artifactDetectionChannelsByDataset'] as Map? ??
+          const <String, dynamic>{},
+      ...currentDatasetParams['artifactDetectionChannelsByDataset'] as Map? ??
+          const <String, dynamic>{},
     };
     destination['artifactThreshold'] =
         currentDatasetParams['artifactThreshold'] ??
@@ -10144,12 +10173,14 @@ class CanvasLogic {
   }
 
   bool _isHighlighted(NodeModel node) {
-    return node.id == selectedNodeId ||
+    return node.id == _pendingFromNodeId ||
+        node.id == selectedNodeId ||
         selectedNodeIds.contains(node.id) ||
         node.id == keyboardFocusedNodeId;
   }
 
   Color _nodeHighlightColor(NodeModel node) {
+    if (node.id == _pendingFromNodeId) return const Color(0xFFFFD75A);
     if (selectedNodeIds.length > 1 && selectedNodeIds.contains(node.id)) {
       return const Color(0xFF6DD3FF);
     }
@@ -10187,7 +10218,7 @@ class CanvasLogic {
 
   Offset _nextSpawnPosition() {
     if (nodes.isEmpty) {
-      return snapToGrid(const Offset(100, 100));
+      return snapToGrid(const Offset(0, 100));
     }
 
     NodeModel lowestNode = nodes.first;
