@@ -37,6 +37,7 @@ class _UnsupervisedClusteringViewerState
   bool _secondaryDragging = false;
   int? _selectedComponentCount;
   String? _selectedAssessmentVariable;
+  bool _colorByCluster = false;
 
   GaussianMixtureData? get _rootModel => widget.dataset.gaussianMixture;
   List<GaussianMixtureData> get _models {
@@ -171,6 +172,7 @@ class _UnsupervisedClusteringViewerState
                       fourthRange: fourthRange,
                       hoverPosition: _hoverPosition,
                       assessmentVariable: _selectedAssessmentVariable,
+                      colorByCluster: _colorByCluster,
                     ),
                     child: const SizedBox.expand(),
                   ),
@@ -258,6 +260,15 @@ class _UnsupervisedClusteringViewerState
                     setState(() => _selectedAssessmentVariable = value);
                   },
                 ),
+              Tooltip(
+                message: 'Color observations by fitted cluster',
+                child: FilterChip(
+                  label: const Text('Color by cluster'),
+                  selected: _colorByCluster,
+                  onSelected: (value) =>
+                      setState(() => _colorByCluster = value),
+                ),
+              ),
               Tooltip(
                 message: 'Show observations',
                 child: Row(
@@ -417,6 +428,7 @@ class _ClusteringPainter extends CustomPainter {
     required this.fourthRange,
     required this.hoverPosition,
     required this.assessmentVariable,
+    required this.colorByCluster,
   });
 
   final GaussianMixtureData model;
@@ -431,6 +443,7 @@ class _ClusteringPainter extends CustomPainter {
   final _Range fourthRange;
   final Offset? hoverPosition;
   final String? assessmentVariable;
+  final bool colorByCluster;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -457,7 +470,7 @@ class _ClusteringPainter extends CustomPainter {
         ? _drawObservations(canvas, transform)
         : const <_ProjectedObservation>[];
     _drawLegend(canvas, size);
-    _drawAssessmentLegend(canvas, size);
+    if (!colorByCluster) _drawAssessmentLegend(canvas, size);
     _drawHover(canvas, size, points);
   }
 
@@ -750,7 +763,9 @@ class _ClusteringPainter extends CustomPainter {
           a.point.depth.compareTo(b.point.depth),
     );
     for (final _ProjectedObservation observation in points) {
-      final Color color = observation.assessmentValue == null
+      final Color color = colorByCluster
+          ? _clusterPointColor(observation.cluster, model.componentCount)
+          : observation.assessmentValue == null
           ? Colors.white
           : _assessmentColor(observation.assessmentValue!);
       canvas.drawCircle(
@@ -830,10 +845,14 @@ class _ClusteringPainter extends CustomPainter {
   void _drawLegend(Canvas canvas, Size size) {
     const double swatch = 8;
     const double gap = 7;
-    final double width = math.min(size.width - 24, model.componentCount * 74.0);
+    final double width = math.min(size.width - 24, model.componentCount * 92.0);
     double x = (size.width - width) / 2;
     final double y = size.height - 24;
     for (int component = 0; component < model.componentCount; component++) {
+      final double count = model.probabilities.fold(
+        0.0,
+        (total, row) => total + (component < row.length ? row[component] : 0.0),
+      );
       canvas.drawCircle(
         Offset(x + swatch / 2, y),
         swatch / 2,
@@ -841,7 +860,9 @@ class _ClusteringPainter extends CustomPainter {
       );
       final TextPainter label = TextPainter(
         text: TextSpan(
-          text: ' ${component + 1}',
+          text: model.probabilities.isEmpty
+              ? ' ${component + 1}'
+              : ' ${component + 1} (n≈${count.toStringAsFixed(1)})',
           style: const TextStyle(color: Colors.white70, fontSize: 11),
         ),
         textDirection: TextDirection.ltr,
@@ -951,7 +972,8 @@ class _ClusteringPainter extends CustomPainter {
       oldDelegate.dimensions != dimensions ||
       oldDelegate.fourthValue != fourthValue ||
       oldDelegate.hoverPosition != hoverPosition ||
-      oldDelegate.assessmentVariable != assessmentVariable;
+      oldDelegate.assessmentVariable != assessmentVariable ||
+      oldDelegate.colorByCluster != colorByCluster;
 }
 
 class _SceneTransform {
