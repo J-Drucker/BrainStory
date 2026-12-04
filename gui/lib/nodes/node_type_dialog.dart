@@ -3,6 +3,7 @@ part of 'node_type.dart';
 class _NodeConfigDialog extends StatefulWidget {
   const _NodeConfigDialog({
     required this.title,
+    required this.preferredSize,
     required this.helpText,
     required this.algorithmReview,
     required this.params,
@@ -23,6 +24,7 @@ class _NodeConfigDialog extends StatefulWidget {
   });
 
   final String title;
+  final Size? preferredSize;
   final String? helpText;
   final AlgorithmReview? algorithmReview;
   final Map<String, dynamic> params;
@@ -174,8 +176,13 @@ class _NodeConfigDialogState extends State<_NodeConfigDialog>
         ],
       ),
       content: SizedBox(
-        width: 920,
-        height: math.min(620, MediaQuery.sizeOf(context).height * 0.64),
+        width: widget.preferredSize?.width ?? 920,
+        height: widget.preferredSize == null
+            ? math.min(620, MediaQuery.sizeOf(context).height * 0.64)
+            : math.min(
+                widget.preferredSize!.height,
+                MediaQuery.sizeOf(context).height - 200,
+              ),
         child: content,
       ),
       actions: actions,

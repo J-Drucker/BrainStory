@@ -12,6 +12,9 @@ class EditChannelsAndMarkersNodeType extends NodeType {
   String get title => 'Edit Channels and Markers';
 
   @override
+  Size get preferredConfigSize => const Size(1180, 800);
+
+  @override
   NodeCategory get category => NodeCategory.markerFunctions;
 
   @override

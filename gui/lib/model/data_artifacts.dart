@@ -854,6 +854,7 @@ class SignalSegmentData {
     this.appliedShiftMs = 0.0,
     this.sourceStartSample,
     this.sourceStopSampleExclusive,
+    this.sourceSampleSpans = const <List<int>>[],
   });
 
   final List<List<double>> channelSamples;
@@ -865,6 +866,10 @@ class SignalSegmentData {
   final double appliedShiftMs;
   final int? sourceStartSample;
   final int? sourceStopSampleExclusive;
+
+  /// Original recording sample intervals, in materialized sample order.
+  /// Retains timing through concatenated blocks and daughter segmentation.
+  final List<List<int>> sourceSampleSpans;
 
   bool get isSourceWindow =>
       channelSamples.isEmpty &&
@@ -896,6 +901,7 @@ class SignalSegmentData {
     int? sourceStartSample,
     int? sourceStopSampleExclusive,
     bool clearSourceWindow = false,
+    List<List<int>>? sourceSampleSpans,
   }) {
     return SignalSegmentData(
       channelSamples: channelSamples ?? this.channelSamples,
@@ -907,6 +913,7 @@ class SignalSegmentData {
           ? null
           : (anchorTimeSeconds ?? this.anchorTimeSeconds),
       appliedShiftMs: appliedShiftMs ?? this.appliedShiftMs,
+      sourceSampleSpans: sourceSampleSpans ?? this.sourceSampleSpans,
       sourceStartSample: clearSourceWindow
           ? null
           : (sourceStartSample ?? this.sourceStartSample),
@@ -925,6 +932,7 @@ class SignalSegmentData {
       'kind': kind,
       'anchorTimeSeconds': anchorTimeSeconds,
       'appliedShiftMs': appliedShiftMs,
+      'sourceSampleSpans': sourceSampleSpans,
       'sourceStartSample': sourceStartSample,
       'sourceStopSampleExclusive': sourceStopSampleExclusive,
     };
@@ -946,6 +954,14 @@ class SignalSegmentData {
       kind: json['kind']?.toString() ?? 'segment',
       anchorTimeSeconds: (json['anchorTimeSeconds'] as num?)?.toDouble(),
       appliedShiftMs: (json['appliedShiftMs'] as num?)?.toDouble() ?? 0.0,
+      sourceSampleSpans:
+          (json['sourceSampleSpans'] as List<dynamic>? ?? const <dynamic>[])
+              .map(
+                (dynamic span) => (span as List<dynamic>)
+                    .map((dynamic sample) => (sample as num).toInt())
+                    .toList(growable: false),
+              )
+              .toList(growable: false),
       sourceStartSample: (json['sourceStartSample'] as num?)?.toInt(),
       sourceStopSampleExclusive: (json['sourceStopSampleExclusive'] as num?)
           ?.toInt(),
