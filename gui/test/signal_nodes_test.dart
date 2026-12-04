@@ -4029,7 +4029,9 @@ Mk2=Response,Response,4,1,0
       tester.getTopLeft(find.text('Candidates (1)')).dy,
       lessThan(tester.getTopLeft(find.text('Exemplars (1)')).dy),
     );
-    expect(find.byType(InterpolatedTopomap), findsOneWidget);
+    expect(find.byType(InterpolatedTopomap), findsNWidgets(2));
+    expect(find.text('blink template'), findsOneWidget);
+    expect(find.text('Selected event: blink'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -4479,6 +4479,8 @@ class _InteractiveArtifactReviewTableState
   late final TextEditingController _thresholdController;
   String? _selectedId;
   String? _selectedLabel;
+  int? _selectedOnsetMicros;
+  int? _selectedDurationMicros;
 
   @override
   void initState() {
@@ -4517,12 +4519,19 @@ class _InteractiveArtifactReviewTableState
       _selectExemplar(widget.exemplars.first, focus: false);
     } else if (widget.acceptedCandidates.isNotEmpty) {
       _selectCandidate(widget.acceptedCandidates.first, focus: false);
+    } else {
+      _selectedId = null;
+      _selectedLabel = null;
+      _selectedOnsetMicros = null;
+      _selectedDurationMicros = null;
     }
   }
 
   void _selectCandidate(ArtifactCandidateData candidate, {bool focus = true}) {
     setState(() {
       _selectedId = candidate.id;
+      _selectedOnsetMicros = candidate.onsetMicros;
+      _selectedDurationMicros = candidate.durationMicros;
       _selectedLabel = candidate.label;
     });
     if (!focus) return;
@@ -4537,6 +4546,8 @@ class _InteractiveArtifactReviewTableState
   void _selectExemplar(ArtifactExemplarData exemplar, {bool focus = true}) {
     setState(() {
       _selectedId = exemplar.id;
+      _selectedOnsetMicros = exemplar.onsetMicros;
+      _selectedDurationMicros = exemplar.durationMicros;
       _selectedLabel = exemplar.label;
     });
     if (focus) widget.onFocusExemplar(exemplar);
@@ -4573,6 +4584,11 @@ class _InteractiveArtifactReviewTableState
             .firstOrNull ??
         widget.templates.firstOrNull;
     final series = widget.timeSeries;
+    final instancePoints = _artifactInstanceTopomap(
+      series,
+      onsetMicros: _selectedOnsetMicros,
+      durationMicros: _selectedDurationMicros,
+    );
     final List<TopomapPointValue> templatePoints =
         template == null || series == null || template.previewChannels.isEmpty
         ? const <TopomapPointValue>[]
@@ -4619,13 +4635,21 @@ class _InteractiveArtifactReviewTableState
                   width: 180,
                   child: _ArtifactInstanceTopomap(
                     label: '${template?.label ?? 'Artifact'} template',
-                    points: templatePoints,
+                      points: templatePoints,
                   ),
                 ),
               ],
             ),
           ),
         ],
+        if (instancePoints.isNotEmpty)
+          SizedBox(
+            height: 180,
+            child: _ArtifactInstanceTopomap(
+              label: 'Selected event: ${_selectedLabel ?? 'Artifact'}',
+              points: instancePoints,
+            ),
+          ),
         const SizedBox(height: 12),
         _SectionHeader(
           title: 'Candidates',
