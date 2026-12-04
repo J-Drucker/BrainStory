@@ -154,7 +154,7 @@ void main() {
   });
 
   test('processing responsiveness exposes a true no-yield mode', () {
-    expect(ProcessingResponsiveness.off.label, 'Off');
+    expect(ProcessingResponsiveness.off.label, 'Fast');
     expect(ProcessingResponsiveness.off.workBudget, Duration.zero);
     expect(ProcessingResponsiveness.off.yieldBudget, Duration.zero);
     expect(ProcessingResponsiveness.off.intentionalPauseEnabled, isFalse);

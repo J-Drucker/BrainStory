@@ -108,9 +108,9 @@ extension ProcessingResponsivenessPresentation on ProcessingResponsiveness {
   String get label {
     switch (this) {
       case ProcessingResponsiveness.off:
-        return 'Off';
-      case ProcessingResponsiveness.fast:
         return 'Fast';
+      case ProcessingResponsiveness.fast:
+        return 'Quick';
       case ProcessingResponsiveness.balanced:
         return 'Balanced';
       case ProcessingResponsiveness.responsive:
@@ -1009,35 +1009,21 @@ class _ProcessingPolicyControl extends StatelessWidget {
               ),
               const SizedBox(height: 6),
             ],
-            DropdownButtonFormField<ProcessingResponsiveness>(
-              initialValue: value,
-              dropdownColor: const Color(0xFF20262E),
-              decoration: const InputDecoration(
-                isDense: true,
-                labelText: 'Responsiveness',
-                labelStyle: TextStyle(color: Colors.white70),
-                enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: Colors.white24),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: Colors.white70),
-                ),
+            Center(child: Text(value.label)),
+            Slider(
+              value: (3 - value.index).toDouble(),
+              max: 3,
+              divisions: 3,
+              label: value.label,
+              semanticFormatterCallback: (double position) =>
+                  'Processing: ${ProcessingResponsiveness.values[3 - position.round()].label}',
+              onChanged: (double position) => onChanged(
+                ProcessingResponsiveness.values[3 - position.round()],
               ),
-              style: const TextStyle(color: Colors.white),
-              items: ProcessingResponsiveness.values
-                  .map(
-                    (ProcessingResponsiveness option) =>
-                        DropdownMenuItem<ProcessingResponsiveness>(
-                          value: option,
-                          child: Text(option.label),
-                        ),
-                  )
-                  .toList(growable: false),
-              onChanged: (ProcessingResponsiveness? nextValue) {
-                if (nextValue != null) {
-                  onChanged(nextValue);
-                }
-              },
+            ),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[Text('Responsive'), Text('Fast')],
             ),
             if (showDescription) ...<Widget>[
               const SizedBox(height: 6),
