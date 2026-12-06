@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../model/data_artifacts.dart';
 import '../model/dataset.dart';
+import '../model/packed_integer_channel.dart';
 import '../platform/ant_cnt_import.dart';
 import '../platform/file_readers.dart';
 import 'node_type.dart';
@@ -51,7 +52,10 @@ class ImportNodeType extends NodeType {
       'BrainStory will normalize to the .set metadata file and use the sibling '
       '.fdt automatically. BrainStory infers timing when possible and falls '
       'back to its internal default when necessary. Multi-channel text tables '
-      'and EDF channel sets are preserved.';
+      'and EDF channel sets are preserved. Match file retains the stored '
+      'integer width for EDF and integer BrainVision. Auto (lossless) packs '
+      'each of those channels using its observed code range. Other sources '
+      'retain their decoded precision in either mode.';
 
   @override
   NodeCategory get category => NodeCategory.import;
@@ -67,6 +71,7 @@ class ImportNodeType extends NodeType {
     'selectedDatasetIds': <String>[],
     'sampleRateHz': 256.0,
     'datasetAliases': <String, dynamic>{},
+    'bitDepth': 'match',
   };
 
   @override
@@ -119,6 +124,7 @@ class ImportNodeType extends NodeType {
     final List<MapEntry<String, Dataset>> entries = datasets.entries.toList()
       ..sort((a, b) => a.value.label.compareTo(b.value.label));
     params.putIfAbsent('datasetAliases', () => <String, dynamic>{});
+    params.putIfAbsent('bitDepth', () => 'match');
     final Map<String, dynamic> aliases = Map<String, dynamic>.from(
       params['datasetAliases'] as Map? ?? <String, dynamic>{},
     );
@@ -128,6 +134,15 @@ class ImportNodeType extends NodeType {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          NodeParamDropdownField<String>(
+            params: params,
+            paramKey: 'bitDepth',
+            labelText: 'Bit depth',
+            options: const [
+              NodeDropdownOption(value: 'match', label: 'Match file'),
+              NodeDropdownOption(value: 'auto', label: 'Auto (lossless)'),
+            ],
+          ),
           Expanded(
             child: entries.isEmpty
                 ? const Center(child: Text('No datasets opened yet.'))
@@ -192,6 +207,7 @@ class ImportNodeType extends NodeType {
     final ParsedSignalData parsed = await loadDatasetSignal(
       dataset.path,
       fallbackSampleRate: fallbackSampleRate,
+      autoPackIntegerChannels: params['bitDepth'] == 'auto',
       fileBytes: dataset.sourceBytes,
       sourceDescription: dataset.path.isNotEmpty ? dataset.path : dataset.label,
     );
@@ -279,6 +295,7 @@ Future<ParsedSignalData> loadDatasetSignal(
   required double fallbackSampleRate,
   Uint8List? fileBytes,
   String? sourceDescription,
+  bool? autoPackIntegerChannels,
 }) async {
   final String normalizedPath = brainVisionHeaderPathForSelection(
     eeglabMetadataPathForSelection(path),
@@ -299,7 +316,11 @@ Future<ParsedSignalData> loadDatasetSignal(
   if (lowerPath.endsWith('.edf')) {
     final Uint8List bytes =
         fileBytes ?? await readBytesFromPath(normalizedPath);
-    return parseEdfBytes(bytes, sourceDescription: normalizedSourceDescription);
+    return parseEdfBytes(
+      bytes,
+      sourceDescription: normalizedSourceDescription,
+      autoPackIntegerChannels: autoPackIntegerChannels,
+    );
   }
   if (lowerPath.endsWith('.cnt')) {
     if (normalizedPath.isEmpty && fileBytes == null) {
@@ -386,6 +407,7 @@ Future<ParsedSignalData> loadDatasetSignal(
       metadata: header,
       sourceDescription: normalizedSourceDescription,
       markers: markers,
+      autoPackIntegerChannels: autoPackIntegerChannels,
     );
   }
 
@@ -629,6 +651,7 @@ ParsedSignalData parseBrainVisionEegBytes(
   required ParsedBrainVisionHeader metadata,
   required String sourceDescription,
   required List<TimeMarker> markers,
+  bool? autoPackIntegerChannels,
 }) {
   final int bytesPerSample = switch (metadata.binaryFormat) {
     'INT_16' => 2,
@@ -689,7 +712,18 @@ ParsedSignalData parseBrainVisionEegBytes(
   }
 
   return ParsedSignalData(
-    channelSamples: channelSamples,
+    channelSamples: autoPackIntegerChannels != null && bytesPerSample == 2
+        ? channelSamples
+              .map(
+                (row) => PackedIntegerChannel.pack(
+                  row.map((value) => value.toInt()).toList(growable: false),
+                  fileBits: 16,
+                  fileMinimum: metadata.binaryFormat == 'UINT_16' ? 0 : -32768,
+                  auto: autoPackIntegerChannels,
+                ),
+              )
+              .toList(growable: false)
+        : channelSamples,
     sampleRate: metadata.sampleRate,
     channelLabels: metadata.channelLabels,
     sourceDescription: sourceDescription,
@@ -700,6 +734,7 @@ ParsedSignalData parseBrainVisionEegBytes(
 ParsedSignalData parseEdfBytes(
   Uint8List bytes, {
   required String sourceDescription,
+  bool? autoPackIntegerChannels,
 }) {
   if (bytes.length < 256) {
     throw const FormatException(
@@ -761,8 +796,13 @@ ParsedSignalData parseEdfBytes(
       header.numDataRecords * selectedSignals.first.samplesPerRecord;
   final List<List<double>> channelSamples = List<List<double>>.generate(
     selectedSignals.length,
-    (_) => List<double>.filled(totalSamples, 0.0),
+    (_) => autoPackIntegerChannels == null
+        ? List<double>.filled(totalSamples, 0.0)
+        : const <double>[],
   );
+  final rawChannels = autoPackIntegerChannels == null
+      ? null
+      : List.generate(selectedSignals.length, (_) => Int16List(totalSamples));
   final List<TimeMarker> markers = <TimeMarker>[];
 
   final List<int> outputIndexes = List<int>.filled(selectedSignals.length, 0);
@@ -784,8 +824,14 @@ ParsedSignalData parseEdfBytes(
             signalStart + (sampleIndex * 2),
             Endian.little,
           );
-          channelSamples[channelIndex][outputIndexes[channelIndex]++] = signal
-              .toPhysicalValue(rawValue);
+          final index = outputIndexes[channelIndex]++;
+          if (rawChannels == null) {
+            channelSamples[channelIndex][index] = signal.toPhysicalValue(
+              rawValue,
+            );
+          } else {
+            rawChannels[channelIndex][index] = rawValue;
+          }
         }
       }
       final _EdfSignalHeader? annotationSignal =
@@ -806,7 +852,24 @@ ParsedSignalData parseEdfBytes(
   }
 
   return ParsedSignalData(
-    channelSamples: channelSamples,
+    channelSamples: rawChannels == null
+        ? channelSamples
+        : List.generate(selectedSignals.length, (index) {
+            final signal = selectedSignals[index];
+            final calibrated = signal.digitalMax != signal.digitalMin;
+            return PackedIntegerChannel.pack(
+              rawChannels[index],
+              fileBits: 16,
+              fileMinimum: -32768,
+              auto: autoPackIntegerChannels!,
+              origin: calibrated ? signal.digitalMin : 0,
+              baseline: calibrated ? signal.physicalMin : 0,
+              scale: calibrated
+                  ? (signal.physicalMax - signal.physicalMin) /
+                        (signal.digitalMax - signal.digitalMin)
+                  : 1,
+            );
+          }),
     sampleRate: targetSampleRate,
     channelLabels: selectedSignals
         .map((_EdfSignalHeader signal) => signal.label)

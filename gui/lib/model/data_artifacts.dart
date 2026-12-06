@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'packed_integer_channel.dart';
 
 class MarkerType {
   static const String event = 'event';
@@ -777,10 +778,18 @@ class TimeSeriesData {
     );
   }
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toJson({bool packed = true}) {
     return <String, dynamic>{
       'samples': samples,
-      'channelSamples': channelSamples,
+      'channelSamples':
+          packed && channelSamples.any((row) => row is PackedIntegerChannel)
+          ? channelSamples
+                .map(
+                  (row) =>
+                      row is PackedIntegerChannel ? row.toPackedJson() : row,
+                )
+                .toList(growable: false)
+          : channelSamples,
       'sampleRate': sampleRate,
       'channelLabels': channelLabels,
       'channelCoordinates': channelCoordinates.map(
@@ -806,9 +815,11 @@ class TimeSeriesData {
       channelSamples:
           (json['channelSamples'] as List<dynamic>? ?? const <dynamic>[])
               .map(
-                (dynamic row) => (row as List<dynamic>)
-                    .map((dynamic value) => (value as num).toDouble())
-                    .toList(growable: false),
+                (dynamic row) => row is Map
+                    ? PackedIntegerChannel.fromPackedJson(row)
+                    : (row as List<dynamic>)
+                          .map((dynamic value) => (value as num).toDouble())
+                          .toList(growable: false),
               )
               .toList(growable: false),
       sampleRate: (json['sampleRate'] as num?)?.toDouble() ?? 0.0,

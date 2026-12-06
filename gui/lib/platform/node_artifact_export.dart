@@ -110,7 +110,7 @@ class _ExportItem {
 Object? _artifactValue(Dataset dataset, NodePersistenceArtifact artifact) {
   final TimeSeriesData? timeSeries = dataset.timeSeries;
   return switch (artifact) {
-    NodePersistenceArtifact.timeSeries => timeSeries?.toJson(),
+    NodePersistenceArtifact.timeSeries => timeSeries?.toJson(packed: false),
     NodePersistenceArtifact.channelNames => timeSeries?.channelLabels,
     NodePersistenceArtifact.channelCoordinates =>
       timeSeries?.channelCoordinates.map(

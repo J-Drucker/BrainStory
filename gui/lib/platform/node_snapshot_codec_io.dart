@@ -19,7 +19,9 @@ Future<String> encodeNodeSnapshotJson(Map<String, dynamic> snapshot) async {
       : snapshot['timeSeries'] is Map
       ? Map<String, dynamic>.from(snapshot['timeSeries'] as Map)
       : null;
-  if (sourceTimeSeries == null) {
+  if (sourceTimeSeries == null ||
+      (sourceTimeSeries['channelSamples'] as List?)?.any((row) => row is Map) ==
+          true) {
     return Isolate.run(() => jsonEncode(snapshot));
   }
   final List<List<double>> channels = _matrix(
