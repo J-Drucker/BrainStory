@@ -10574,12 +10574,37 @@ class CanvasLogic {
         _PersistenceSortColumn sortColumn = _PersistenceSortColumn.node;
         bool sortAscending = true;
         bool bulkOperationRunning = false;
+        String? saveStatus;
 
         Future<void> refresh(StateSetter setDialogState) async {
           setDialogState(() {
             rowsFuture = loadRows();
           });
           update();
+        }
+
+        Future<void> runSave(
+          BuildContext dialogContext,
+          StateSetter setDialogState,
+          Future<String> Function() action,
+        ) async {
+          if (bulkOperationRunning) return;
+          setDialogState(() {
+            bulkOperationRunning = true;
+            saveStatus = 'Saving...';
+          });
+          String message;
+          try {
+            message = await action();
+          } catch (error) {
+            message = 'Save failed: $error';
+          }
+          if (!dialogContext.mounted) return;
+          setDialogState(() {
+            bulkOperationRunning = false;
+            saveStatus = message;
+          });
+          await refresh(setDialogState);
         }
 
         return StatefulBuilder(
@@ -10602,20 +10627,14 @@ class CanvasLogic {
                     onPressed:
                         !supportsNodeSnapshotDiskStore || bulkOperationRunning
                         ? null
-                        : () async {
-                            setDialogState(() => bulkOperationRunning = true);
-                            final String message =
-                                await _saveAllRamSnapshotsAndRelease(
-                                  nodeId: node?.id,
-                                  update: update,
-                                );
-                            if (!context.mounted) return;
-                            setDialogState(() => bulkOperationRunning = false);
-                            ScaffoldMessenger.of(
-                              context,
-                            ).showSnackBar(SnackBar(content: Text(message)));
-                            await refresh(setDialogState);
-                          },
+                        : () => runSave(
+                            context,
+                            setDialogState,
+                            () => _saveAllRamSnapshotsAndRelease(
+                              nodeId: node?.id,
+                              update: update,
+                            ),
+                          ),
                     icon: bulkOperationRunning
                         ? const SizedBox.square(
                             dimension: 16,
@@ -10766,6 +10785,7 @@ class CanvasLogic {
                                                     : null,
                                                 onSaveToDisk:
                                                     supportsNodeSnapshotDiskStore &&
+                                                        !bulkOperationRunning &&
                                                         row.inRam &&
                                                         !row.onDisk
                                                     ? () async {
@@ -10776,28 +10796,17 @@ class CanvasLogic {
                                                         if (node == null) {
                                                           return;
                                                         }
-                                                        final String message =
-                                                            await _saveNodeSnapshotsToDisk(
-                                                              node: node,
-                                                              datasetIds:
-                                                                  <String>{
-                                                                    row.datasetId,
-                                                                  },
-                                                              update: update,
-                                                            );
-                                                        if (context.mounted) {
-                                                          ScaffoldMessenger.of(
-                                                            context,
-                                                          ).showSnackBar(
-                                                            SnackBar(
-                                                              content: Text(
-                                                                message,
-                                                              ),
-                                                            ),
-                                                          );
-                                                        }
-                                                        await refresh(
+                                                        await runSave(
+                                                          context,
                                                           setDialogState,
+                                                          () => _saveNodeSnapshotsToDisk(
+                                                            node: node,
+                                                            datasetIds:
+                                                                <String>{
+                                                                  row.datasetId,
+                                                                },
+                                                            update: update,
+                                                          ),
                                                         );
                                                       }
                                                     : null,
@@ -10853,6 +10862,24 @@ class CanvasLogic {
                 ),
               ),
               actions: <Widget>[
+                if (saveStatus != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: SelectableText(saveStatus!),
+                  ),
+                if (supportsNodeSnapshotDiskStore &&
+                    _currentBrainStoryPath == null)
+                  TextButton(
+                    onPressed: bulkOperationRunning
+                        ? null
+                        : () => runSave(context, setDialogState, () async {
+                            await exportBrainStory(context);
+                            return _currentBrainStoryPath == null
+                                ? 'Project not saved. No artifacts written.'
+                                : 'Project saved. You can now save artifacts to disk.';
+                          }),
+                    child: const Text('Save project'),
+                  ),
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
                   child: const Text('Close'),

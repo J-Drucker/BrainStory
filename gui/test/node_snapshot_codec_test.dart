@@ -11,6 +11,39 @@ import 'package:brainstory_gui/nodes/import_node.dart';
 import 'package:brainstory_gui/ui/canvas_logic.dart';
 
 void main() {
+  testWidgets('persistence shows why saving is blocked inside the dialog', (
+    tester,
+  ) async {
+    final logic = CanvasLogic();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  logic.showMemoryManagerDialog(context, update: () {}),
+              child: const Text('Open persistence'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open persistence'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save all RAM to disk and purge RAM'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(
+          'Save this project as a BST before saving artifacts to disk.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Save project'), findsOneWidget);
+  });
+
   testWidgets('stale nodes never offer old disk output instead of running', (
     tester,
   ) async {
