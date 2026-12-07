@@ -127,7 +127,6 @@ void main() {
 
     for (final String title in <String>{
       'FOOOF',
-      'Detect Peaks',
       'Interbeat-interval (IBI)',
       'Heart rate variability (HRV)',
       'Eye Blinks',

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../model/data_artifacts.dart';
 import '../model/dataset_artifact_snapshot.dart';
+import '../nodes/multimodal_nodes.dart';
 import '../model/dataset.dart';
 import '../model/dataset_state.dart';
 import '../model/node.dart';
@@ -4422,7 +4423,8 @@ class CanvasLogic {
     final Map<String, Dataset> editorDatasets =
         node.type is SegmentationNodeType ||
             node.type is ExportNodeType ||
-            node.type is EigenvalueDecompositionNodeType
+            node.type is EigenvalueDecompositionNodeType ||
+            node.type is DetectPeaksNodeType
         ? await inputDatasetViewsForNode(node.id)
         : _datasetsById();
     if (!context.mounted) {
@@ -10114,6 +10116,7 @@ class CanvasLogic {
     final String normalizedTitle = switch (title) {
       'Add/Remove Markers' => 'Edit Markers',
       'Eigenvalue Decomposition' => 'Generalized Eigendecomposition',
+      'Detect Peaks' => 'Detect R Peaks',
       _ => title,
     };
     for (final NodeType type in availableNodes) {

@@ -53,7 +53,8 @@ because they are preliminary, pass-through, or not ready for normal use.
 | FOOOF | `gui/lib/nodes/fooof_node.dart` | Preliminary Dart approximation; hidden |
 | PCA, Eigenvalue Decomposition, Source Reconstruction | `gui/lib/nodes/matrix_transform_nodes.dart` | Preliminary matrix-transform implementations; hidden |
 | Microstates | `gui/lib/nodes/matrix_transform_nodes.dart` | Preliminary implementation; hidden |
-| Detect Peaks, Interbeat Interval, Heart Rate Variability | `gui/lib/nodes/multimodal_nodes.dart` | Preliminary implementations; hidden |
+| Detect R Peaks | `gui/lib/nodes/multimodal_nodes.dart` | Adaptive QRS detection and peak localization; research annotation |
+| Interbeat Interval, Heart Rate Variability | `gui/lib/nodes/multimodal_nodes.dart` | Preliminary implementations; hidden |
 | K-Means, CNN | `gui/lib/nodes/machine_learning_nodes.dart` | Preliminary implementations; hidden |
 | Eye Blinks | `gui/lib/nodes/eye_blinks_node.dart` | Pass-through unless viewer-created edits provide markers; hidden |
 | Sleep Staging | `gui/lib/nodes/sleep_staging_node.dart` | Preliminary implementation; hidden |

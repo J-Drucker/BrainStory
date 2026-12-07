@@ -17,7 +17,7 @@ Signal Processing,Matrix Transformation,ICA,rust,yes
 Signal Processing,Matrix Transformation,Apply ICA,dart,yes
 Signal Processing,Matrix Transformation,Generalized Eigendecomposition,rust,yes
 Signal Processing,Matrix Transformation,Source Reconstruction,toy,no
-Multimodal,Electrocardiography (EKG),Detect Peaks,toy,no
+Multimodal,Electrocardiography (EKG),Detect R Peaks,dart,yes
 Multimodal,Electrocardiography (EKG),Interbeat-interval (IBI),toy,no
 Multimodal,Electrocardiography (EKG),Heart rate variability (HRV),toy,no
 Machine Learning,Clustering,Gaussian Mixture,rust,yes

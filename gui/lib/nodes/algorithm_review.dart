@@ -32,6 +32,25 @@ class AlgorithmReview {
 
 const Map<String, AlgorithmReview>
 nodeAlgorithmReviews = <String, AlgorithmReview>{
+  'Detect R Peaks': AlgorithmReview(
+    implementation: AlgorithmImplementation.dart,
+    summary: 'Adaptive detection of candidate QRS complexes on one EKG lead.',
+    procedure: [
+      'Bandpass a copy at 5–20 Hz, square the first difference, and integrate over about 120 ms.',
+      'Use adaptive signal and noise estimates to threshold local maxima.',
+      'Locate the largest absolute deflection relative to a local baseline on the original trace, and require 250 ms between accepted detections.',
+    ],
+    parameters: [
+      'EKG channel: select a lead explicitly or match a unique ECG/EKG label.',
+    ],
+    assumptions: [
+      'Designed for research annotation, not diagnosis. Review markers for misses and false detections.',
+      'Minimum sampling rate is 50 Hz. Deflections of either polarity can be marked.',
+      'This is a QRS-energy heuristic inspired by Pan–Tompkins, not a reproduction or a clinically validated detector.',
+    ],
+    sourceFiles: ['gui/lib/nodes/multimodal_nodes.dart'],
+    testFiles: ['gui/test/r_peak_test.dart'],
+  ),
   'Bandpass Filter': AlgorithmReview(
     implementation: AlgorithmImplementation.rust,
     summary:

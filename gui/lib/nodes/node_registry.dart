@@ -156,7 +156,6 @@ class NodeRegistry {
     NodeRegistryEntry(
       group: NodeGroup.multimodal,
       create: () => DetectPeaksNodeType(),
-      visible: false,
     ),
     NodeRegistryEntry(
       group: NodeGroup.multimodal,
