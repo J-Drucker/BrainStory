@@ -5,8 +5,26 @@ import 'package:brainstory_gui/model/dataset.dart';
 import 'package:brainstory_gui/nodes/multimodal_nodes.dart';
 import 'package:brainstory_gui/nodes/node_registry.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:brainstory_gui/ui/canvas_logic.dart';
 
 void main() {
+  testWidgets('Detect R Peaks appears in the actual node sidebar', (
+    tester,
+  ) async {
+    final logic = CanvasLogic();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: logic.sidebar(width: 300, update: () {})),
+      ),
+    );
+    await tester.scrollUntilVisible(find.text('Multimodal'), 250);
+    expect(find.text('Multimodal'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('+ Detect R Peaks'), 75);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ Detect R Peaks'));
+    expect(logic.nodes.single.type, isA<DetectPeaksNodeType>());
+  });
   test(
     'R-peak node is visible and preserves signal and existing markers',
     () async {

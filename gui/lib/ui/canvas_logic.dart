@@ -2973,6 +2973,7 @@ class CanvasLogic {
     final List<NodeCategory> categoryOrder = <NodeCategory>[
       NodeCategory.import,
       NodeCategory.transform,
+      NodeCategory.multimodal,
       NodeCategory.machineLearning,
       NodeCategory.markerFunctions,
       NodeCategory.endpoints,
