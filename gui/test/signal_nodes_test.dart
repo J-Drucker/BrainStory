@@ -119,6 +119,16 @@ bool _orthogonalRoutesConflict(List<Offset> first, List<Offset> second) {
 }
 
 void main() {
+  test('canvas uses an inset grid with doubled snap spacing', () {
+    final logic = CanvasLogic();
+    expect(logic.snapToGrid(Offset.zero), const Offset(16, 24));
+    expect(logic.snapToGrid(const Offset(410, 210)), const Offset(416, 204));
+    logic.addNode(ImportNodeType());
+    logic.addNode(ImportNodeType());
+    expect(logic.nodes.first.position, const Offset(16, 24));
+    expect(logic.nodes.last.position, const Offset(16, 204));
+  });
+
   test('node palette hides unfinished implementations', () {
     final Set<String> visibleTitles = NodeRegistry.entries
         .where((NodeRegistryEntry entry) => entry.visible)

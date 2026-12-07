@@ -1332,8 +1332,9 @@ class CanvasLogic {
   static const double _cardHeight = 72;
   static const double _spawnGap = 48;
   static const double _canvasPadding = 120;
-  static const double _gridWidth = _cardWidth * 1.25;
-  static const double _gridHeight = _cardHeight * 1.25;
+  static const double _gridWidth = _cardWidth * 2.5;
+  static const double _gridHeight = _cardHeight * 2.5;
+  static const Offset _gridOrigin = Offset(16, 24);
   static const int _maxUndoDepth = 60;
 
   final List<_CanvasUndoSnapshot> _undoStack = <_CanvasUndoSnapshot>[];
@@ -1453,8 +1454,8 @@ class CanvasLogic {
 
   Offset snapToGrid(Offset offset) {
     return Offset(
-      _snapCoordinate(offset.dx, _gridWidth),
-      _snapCoordinate(offset.dy, _gridHeight),
+      _gridOrigin.dx + _snapCoordinate(offset.dx - _gridOrigin.dx, _gridWidth),
+      _gridOrigin.dy + _snapCoordinate(offset.dy - _gridOrigin.dy, _gridHeight),
     );
   }
 
@@ -10208,7 +10209,7 @@ class CanvasLogic {
 
   Offset _nextSpawnPosition() {
     if (nodes.isEmpty) {
-      return snapToGrid(const Offset(0, 100));
+      return _gridOrigin;
     }
 
     NodeModel lowestNode = nodes.first;
@@ -10406,8 +10407,9 @@ class CanvasLogic {
       return candidate;
     }
 
-    final int baseColumn = (candidate.dx / _gridWidth).round();
-    final int baseRow = (candidate.dy / _gridHeight).round();
+    final int baseColumn = ((candidate.dx - _gridOrigin.dx) / _gridWidth)
+        .round();
+    final int baseRow = ((candidate.dy - _gridOrigin.dy) / _gridHeight).round();
 
     for (int radius = 1; radius <= 24; radius++) {
       for (int rowOffset = -radius; rowOffset <= radius; rowOffset++) {
@@ -10420,8 +10422,9 @@ class CanvasLogic {
             continue;
           }
           final Offset probe = Offset(
-            math.max(0, (baseColumn + columnOffset) * _gridWidth).toDouble(),
-            math.max(0, (baseRow + rowOffset) * _gridHeight).toDouble(),
+            _gridOrigin.dx +
+                math.max(0, baseColumn + columnOffset) * _gridWidth,
+            _gridOrigin.dy + math.max(0, baseRow + rowOffset) * _gridHeight,
           );
           if (!_positionOverlapsAnyNode(probe, movingNodeId: movingNodeId)) {
             return probe;
