@@ -38,14 +38,16 @@ nodeAlgorithmReviews = <String, AlgorithmReview>{
     procedure: [
       'Bandpass a copy at 5–20 Hz, square the first difference, and integrate over about 120 ms.',
       'Use adaptive signal and noise estimates to threshold local maxima.',
-      'Locate the largest absolute deflection relative to a local baseline on the original trace, and require 250 ms between accepted detections.',
+      'Use local extrema as coarse candidates with a 250 ms refractory period.',
+      'Choose a representative waveform from up to 12 spaced candidates by agreement with other beats. Align each candidate to that waveform by signed normalized correlation and transfer the same anchor.',
+      'Emit QRS review rather than QRS anchor when correlation is below 0.8.',
     ],
     parameters: [
       'EKG channel: select a lead explicitly or match a unique ECG/EKG label.',
     ],
     assumptions: [
       'Designed for research annotation, not diagnosis. Review markers for misses and false detections.',
-      'Minimum sampling rate is 50 Hz. Deflections of either polarity can be marked.',
+      'Minimum sampling rate is 50 Hz. The anchor tracks the template feature, not necessarily the anatomical R wave.',
       'This is a QRS-energy heuristic inspired by Pan–Tompkins, not a reproduction or a clinically validated detector.',
     ],
     sourceFiles: ['gui/lib/nodes/multimodal_nodes.dart'],

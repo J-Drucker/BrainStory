@@ -128,12 +128,13 @@ class DetectPeaksNodeType extends NodeType {
       ),
       for (final peak in peaks)
         TimeMarker(
-          onsetMicros: (peak * 1000000 / rate).round(),
-          label: 'R peak',
+          onsetMicros: (peak.sample * 1000000 / rate).round(),
+          label: peak.accepted ? 'QRS anchor' : 'QRS review',
           attributes: {
             'brainstory.detector': 'ekgRPeak',
             'channel': label,
-            'sampleIndex': peak,
+            'sampleIndex': peak.sample,
+            'templateCorrelation': peak.correlation,
           },
         ),
     ]..sort((a, b) => a.onsetMicros.compareTo(b.onsetMicros));
@@ -141,11 +142,22 @@ class DetectPeaksNodeType extends NodeType {
   }
 }
 
-List<int> _detectRPeaks((List<double>, double) input) =>
-    detectRPeakSamples(input.$1, input.$2);
+typedef QrsMatch = ({int sample, double correlation, bool accepted});
 
-/// Offline adaptive QRS detection followed by polarity-independent localization.
-List<int> detectRPeakSamples(List<double> signal, double rate) {
+List<QrsMatch> _detectRPeaks((List<double>, double) input) => alignQrsAnchors(
+  input.$1,
+  input.$2,
+  _detectQrsCandidates(input.$1, input.$2),
+);
+
+List<int> detectRPeakSamples(List<double> signal, double rate) =>
+    _detectRPeaks((signal, rate))
+        .where((match) => match.accepted)
+        .map((match) => match.sample)
+        .toList(growable: false);
+
+/// Find coarse beat locations; their local extrema are not final anchors.
+List<int> _detectQrsCandidates(List<double> signal, double rate) {
   if (!rate.isFinite || rate < 50) {
     throw ArgumentError('R-peak detection requires at least 50 Hz.');
   }
@@ -209,6 +221,92 @@ List<int> detectRPeakSamples(List<double> signal, double rate) {
     beat += .125 * (level - beat);
   }
   return peaks;
+}
+
+/// Transfers one representative beat's anchor using signed correlation.
+List<QrsMatch> alignQrsAnchors(
+  List<double> signal,
+  double rate,
+  List<int> candidates,
+) {
+  final radius = math.max(2, (rate * .075).round());
+  final search = math.max(1, (rate * .065).round());
+  const minimumCorrelation = .8;
+  bool fits(int center) =>
+      center - radius >= 0 && center + radius < signal.length;
+  List<double> shapeAt(int center) {
+    final start = signal[center - radius];
+    final end = signal[center + radius];
+    return List.generate(
+      2 * radius + 1,
+      (i) =>
+          signal[center - radius + i] -
+          (start + (end - start) * i / (2 * radius)),
+    );
+  }
+
+  (int, double) align(List<double> shape, int candidate) {
+    final templateEnergy = shape.fold(0.0, (sum, value) => sum + value * value);
+    int bestSample = candidate;
+    double bestScore = 0;
+    for (int shift = -search; shift <= search; shift++) {
+      final center = candidate + shift;
+      if (!fits(center)) continue;
+      final start = signal[center - radius];
+      final step = (signal[center + radius] - start) / (2 * radius);
+      double dot = 0, energy = 0;
+      for (int i = 0; i < shape.length; i++) {
+        final value = signal[center - radius + i] - (start + step * i);
+        dot += shape[i] * value;
+        energy += value * value;
+      }
+      if (energy == 0 || templateEnergy == 0) continue;
+      final score = dot / math.sqrt(energy * templateEnergy);
+      if (score > bestScore ||
+          (score == bestScore &&
+              shift.abs() < (bestSample - candidate).abs())) {
+        bestScore = score;
+        bestSample = center;
+      }
+    }
+    return (bestSample, bestScore.clamp(0.0, 1.0));
+  }
+
+  // Pick a representative beat with broad agreement, not the largest spike.
+  final eligible = candidates.where(fits).toList(growable: false);
+  final count = math.min(12, eligible.length);
+  final seeds = [
+    for (int i = 0; i < count; i++)
+      eligible[count == 1 ? 0 : i * (eligible.length - 1) ~/ (count - 1)],
+  ];
+  List<double>? template;
+  double bestSupport = -1;
+  for (final seed in seeds) {
+    final shape = shapeAt(seed);
+    double support = 0;
+    for (final other in seeds) {
+      if (other == seed) continue;
+      final (_, score) = align(shape, other);
+      if (score >= minimumCorrelation) support += score;
+    }
+    if (support > bestSupport) {
+      bestSupport = support;
+      template = shape;
+    }
+  }
+  final matches = <QrsMatch>[];
+  for (final candidate in candidates) {
+    final (sample, score) = template == null
+        ? (candidate, 0.0)
+        : align(template, candidate);
+    final accepted = score >= minimumCorrelation;
+    matches.add((
+      sample: accepted ? sample : candidate,
+      correlation: score,
+      accepted: accepted,
+    ));
+  }
+  return matches;
 }
 
 class InterbeatIntervalNodeType extends _MultimodalPlaceholderNodeType {

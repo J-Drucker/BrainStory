@@ -72,4 +72,32 @@ void main() {
   test('flat input produces no R peaks', () {
     expect(detectRPeakSamples(List.filled(1000, 0.0), 250), isEmpty);
   });
+
+  test(
+    'template anchors stay on the same spike as polarity dominance changes',
+    () {
+      const centers = [100, 350, 600, 850, 1100, 1350];
+      final samples = List<double>.filled(1500, 0);
+      final candidates = <int>[];
+      for (int i = 0; i < centers.length; i++) {
+        final center = centers[i];
+        final positiveDominates = i.isEven;
+        for (int j = -15; j <= 20; j++) {
+          samples[center + j] =
+              (i == 5 ? -1 : 1) *
+              ((positiveDominates ? 1.2 : .85) * math.exp(-j * j / 8) -
+                  (positiveDominates ? .85 : 1.2) *
+                      math.exp(-(j - 8) * (j - 8) / 8));
+        }
+        candidates.add(center + (positiveDominates ? 0 : 8));
+      }
+      final matches = alignQrsAnchors(samples, 250, candidates);
+      final offset = matches.first.sample - centers.first;
+      for (int i = 0; i < 5; i++) {
+        expect(matches[i].accepted, isTrue);
+        expect(matches[i].sample - centers[i], closeTo(offset, 1));
+      }
+      expect(matches.last.accepted, isFalse);
+    },
+  );
 }
